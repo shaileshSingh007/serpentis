@@ -1,0 +1,3653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Serpentis — 3D Marble Labyrinth</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  /* =========================================================
+     DESIGN TOKENS & BASE LAYOUT
+     ========================================================= */
+  :root {
+    --bg-top: #1c2536;
+    --bg-mid: #131b29;
+    --bg-bot: #0b1019;
+    --glass: rgba(17, 25, 39, 0.72);
+    --glass-strong: rgba(14, 21, 34, 0.92);
+    --glass-border: rgba(255, 255, 255, 0.14);
+    --gold: #e8c374;
+    --gold-bright: #fae09c;
+    --gold-deep: #b88c3a;
+    --emerald: #34d399;
+    --crimson: #f43f5e;
+    --ink: #f4f6fa;
+    --ink-muted: #a6b4cc;
+    --radius-pill: 999px;
+    --radius-card: 24px;
+    --shadow-soft: 0 12px 32px rgba(0, 0, 0, 0.42);
+    color-scheme: dark;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 35%, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
+    color: var(--ink);
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    overscroll-behavior: none;
+  }
+
+  /* 3D Canvas fills viewport */
+  #renderCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+    outline: none;
+  }
+
+  /* =========================================================
+     GAME HEADER HUD (NO GAME NAME, NO BOTTOM BUTTONS)
+     ========================================================= */
+  #hud {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 10px);
+    left: 10px;
+    right: 10px;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  #hud.visible {
+    display: flex;
+  }
+
+  /* Left-top: Level number only */
+  .level-pill {
+    pointer-events: auto;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 11px;
+    min-height: 36px;
+    border-radius: var(--radius-pill);
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  }
+
+  .level-pill .lvl-label {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
+
+  .level-pill .lvl-num {
+    font-family: 'Cinzel', serif;
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Center header: Compact Snakes-Left & Timer capsule (never clips) */
+  .stats-pill {
+    pointer-events: auto;
+    position: relative;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 13px 8px;
+    min-height: 36px;
+    border-radius: var(--radius-pill);
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .stat-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .stat-item svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+  }
+
+  .stat-item .stat-sub {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+
+  .stat-divider {
+    width: 1px;
+    height: 15px;
+    background: rgba(255, 255, 255, 0.16);
+    flex-shrink: 0;
+  }
+
+  .stats-progress {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 0;
+    height: 2.5px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+
+  .stats-progress-bar {
+    height: 100%;
+    width: 0%;
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--emerald), var(--gold-bright));
+    transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Right-top: Compact Audio, Hint (left of Resume), Resume/Pause */
+  .hud-actions {
+    pointer-events: auto;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 11px;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    color: var(--ink);
+    cursor: pointer;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 5px 14px rgba(0, 0, 0, 0.24);
+    transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  }
+
+  .icon-btn svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 2.15;
+  }
+
+  .icon-btn:hover {
+    background: rgba(34, 46, 70, 0.85);
+    border-color: rgba(232, 195, 116, 0.45);
+  }
+
+  .icon-btn:active {
+    transform: scale(0.92);
+  }
+
+  .icon-btn.hint-btn {
+    color: var(--gold-bright);
+    border-color: rgba(232, 195, 116, 0.32);
+  }
+
+  .icon-btn.resume-btn {
+    background: linear-gradient(145deg, rgba(232, 195, 116, 0.24), rgba(184, 140, 58, 0.18));
+    border-color: rgba(232, 195, 116, 0.45);
+    color: var(--gold-bright);
+  }
+
+  .icon-btn.muted {
+    color: var(--ink-muted);
+    opacity: 0.72;
+  }
+
+  /* =========================================================
+     FLOATING TOAST NOTIFICATION
+     ========================================================= */
+  #toast {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 58px);
+    left: 50%;
+    transform: translateX(-50%) translateY(-10px);
+    padding: 8px 16px;
+    border-radius: var(--radius-pill);
+    background: rgba(14, 21, 34, 0.88);
+    border: 1px solid rgba(232, 195, 116, 0.35);
+    color: var(--gold-bright);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 15;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    transition: opacity 0.24s ease, transform 0.24s ease;
+  }
+
+  #toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* =========================================================
+     FULLSCREEN OVERLAYS (START SCREEN, PAUSE, LEVELS, WIN, HOW-TO)
+     ========================================================= */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: radial-gradient(circle at 50% 40%, rgba(16, 24, 38, 0.62) 0%, rgba(7, 11, 18, 0.88) 100%);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 30;
+  }
+
+  .overlay.active {
+    display: flex;
+    animation: fadeIn 0.25s ease-out;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes popIn {
+    from { opacity: 0; transform: scale(0.94) translateY(10px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  @keyframes floatLogo {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-6px); }
+  }
+
+  /* Start Screen Card */
+  .start-card {
+    width: min(360px, 100%);
+    padding: 28px 24px 26px;
+    border-radius: 28px;
+    background: linear-gradient(165deg, rgba(22, 32, 50, 0.88), rgba(11, 16, 26, 0.94));
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    animation: popIn 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .brand-logo {
+    width: 118px;
+    height: 118px;
+    margin-bottom: 10px;
+    filter: drop-shadow(0 12px 24px rgba(16, 185, 129, 0.22));
+    animation: floatLogo 4.2s ease-in-out infinite;
+  }
+
+  .brand-title {
+    margin: 0;
+    font-family: 'Cinzel', serif;
+    font-size: 34px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    background: linear-gradient(180deg, #ffffff 10%, var(--gold-bright) 60%, var(--gold) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: 0 6px 24px rgba(232, 195, 116, 0.2);
+  }
+
+  .brand-sub {
+    margin: 4px 0 14px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    color: var(--emerald);
+  }
+
+  .brand-desc {
+    margin: 0 0 18px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: #c8d3e6;
+    max-width: 30ch;
+  }
+
+  .score-badge {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    margin-bottom: 18px;
+    border-radius: var(--radius-pill);
+    background: rgba(232, 195, 116, 0.12);
+    border: 1px solid rgba(232, 195, 116, 0.32);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--gold-bright);
+    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .score-badge.visible {
+    display: inline-flex;
+  }
+
+  .start-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+  }
+
+  /* Primary & Secondary Buttons */
+  .btn-primary,
+  .btn-secondary {
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 20px;
+    border-radius: 16px;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    cursor: pointer;
+    transition: transform 0.16s ease, box-shadow 0.18s ease, filter 0.18s ease, background 0.18s ease;
+  }
+
+  .btn-primary {
+    border: 1px solid rgba(250, 224, 156, 0.55);
+    background: linear-gradient(135deg, #f3d58d 0%, #d9a94e 52%, #b8842d 100%);
+    color: #15120b;
+    box-shadow: 0 10px 26px rgba(217, 169, 78, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  }
+
+  .btn-primary:hover {
+    filter: brightness(1.06);
+    box-shadow: 0 12px 30px rgba(217, 169, 78, 0.44);
+  }
+
+  .btn-primary:active {
+    transform: scale(0.97);
+  }
+
+  .btn-secondary {
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--ink);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  }
+
+  .btn-secondary:hover {
+    background: rgba(255, 255, 255, 0.11);
+    border-color: rgba(232, 195, 116, 0.35);
+  }
+
+  .btn-secondary:active {
+    transform: scale(0.97);
+  }
+
+  .btn-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    margin-top: 6px;
+  }
+
+  /* Modal Cards (Pause, Levels Panel, Level Complete, How to Play) */
+  .modal-card {
+    width: min(390px, 100%);
+    max-height: 88vh;
+    padding: 26px 22px 22px;
+    border-radius: var(--radius-card);
+    background: linear-gradient(165deg, rgba(22, 32, 50, 0.94), rgba(11, 16, 26, 0.97));
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: var(--shadow-soft), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    animation: popIn 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .modal-kicker {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 4px;
+  }
+
+  .modal-title {
+    margin: 0 0 6px;
+    font-family: 'Cinzel', serif;
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .modal-sub {
+    margin: 0 0 18px;
+    font-size: 13px;
+    color: var(--ink-muted);
+    line-height: 1.45;
+  }
+
+  /* Level Complete Stars & Metrics */
+  .win-stars {
+    font-size: 38px;
+    letter-spacing: 6px;
+    color: var(--gold-bright);
+    text-shadow: 0 0 20px rgba(232, 195, 116, 0.55);
+    margin: 2px 0 14px;
+  }
+
+  .win-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    width: 100%;
+    margin-bottom: 18px;
+  }
+
+  .metric-box {
+    padding: 10px 6px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .metric-val {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .metric-lbl {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ink-muted);
+    margin-top: 2px;
+  }
+
+  /* 100-Level Selection Grid */
+  .levels-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    width: 100%;
+    max-height: 52vh;
+    overflow-y: auto;
+    padding: 4px 2px 12px;
+    margin-bottom: 12px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(232, 195, 116, 0.35) transparent;
+  }
+
+  .lvl-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 54px;
+    padding: 6px 2px;
+    border-radius: 13px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+  }
+
+  .lvl-tile:hover:not(:disabled) {
+    background: rgba(232, 195, 116, 0.16);
+    border-color: rgba(232, 195, 116, 0.5);
+  }
+
+  .lvl-tile:active:not(:disabled) {
+    transform: scale(0.93);
+  }
+
+  .lvl-tile.current {
+    background: linear-gradient(145deg, rgba(232, 195, 116, 0.28), rgba(184, 140, 58, 0.18));
+    border-color: var(--gold-bright);
+    box-shadow: 0 0 14px rgba(232, 195, 116, 0.25);
+  }
+
+  .lvl-tile:disabled {
+    opacity: 0.34;
+    cursor: not-allowed;
+    background: rgba(255, 255, 255, 0.025);
+  }
+
+  .lvl-stars {
+    font-size: 9px;
+    line-height: 1;
+    color: var(--gold-bright);
+    letter-spacing: 0.5px;
+  }
+
+  /* =========================================================
+     HOW TO PLAY MODAL STYLES
+     ========================================================= */
+  .howto-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    max-height: 54vh;
+    overflow-y: auto;
+    padding: 2px 2px 6px;
+    margin-bottom: 16px;
+    text-align: left;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(232, 195, 116, 0.35) transparent;
+  }
+
+  .howto-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+  }
+
+  .howto-icon {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(145deg, rgba(232, 195, 116, 0.2), rgba(16, 185, 129, 0.14));
+    border: 1px solid rgba(232, 195, 116, 0.32);
+    color: var(--gold-bright);
+  }
+
+  .howto-icon.emerald {
+    background: linear-gradient(145deg, rgba(52, 211, 153, 0.22), rgba(16, 185, 129, 0.1));
+    border-color: rgba(52, 211, 153, 0.38);
+    color: var(--emerald);
+  }
+
+  .howto-icon.crimson {
+    background: linear-gradient(145deg, rgba(244, 63, 94, 0.22), rgba(190, 18, 60, 0.1));
+    border-color: rgba(244, 63, 94, 0.38);
+    color: #fb7185;
+  }
+
+  .howto-text h3 {
+    margin: 0 0 3px;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .howto-text p {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--ink-muted);
+  }
+
+  .text-link-btn {
+    margin-top: 12px;
+    background: none;
+    border: none;
+    padding: 6px 12px;
+    color: var(--gold);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    opacity: 0.9;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+  }
+
+  .text-link-btn:hover {
+    opacity: 1;
+  }
+
+  .text-link-btn:active {
+    transform: scale(0.96);
+  }
+
+  /* =========================================================
+     INTERACTIVE LEVEL 1 GUIDE OVERLAY & 3D PROJECTED BEACON
+     ========================================================= */
+  #guideBeacon {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 62px;
+    height: 62px;
+    margin-left: -31px;
+    margin-top: -31px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 14;
+    will-change: transform;
+  }
+
+  #guideBeacon.visible {
+    display: flex;
+  }
+
+  .beacon-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2.5px solid var(--emerald);
+    box-shadow: 0 0 18px rgba(52, 211, 153, 0.55);
+    animation: beaconPulse 1.35s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+
+  .beacon-ring-2 {
+    position: absolute;
+    inset: 9px;
+    border-radius: 50%;
+    border: 2px solid var(--gold-bright);
+    background: rgba(52, 211, 153, 0.14);
+    animation: beaconTap 1.35s ease-in-out infinite;
+  }
+
+  .beacon-label {
+    position: absolute;
+    top: -28px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: rgba(11, 16, 26, 0.92);
+    border: 1px solid rgba(52, 211, 153, 0.6);
+    color: #a7f3d0;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  }
+
+  #guideBeacon.blocked .beacon-ring {
+    border-color: #fb7185;
+    box-shadow: 0 0 18px rgba(244, 63, 94, 0.6);
+  }
+
+  #guideBeacon.blocked .beacon-ring-2 {
+    border-color: #fda4af;
+    background: rgba(244, 63, 94, 0.16);
+  }
+
+  #guideBeacon.blocked .beacon-label {
+    border-color: rgba(244, 63, 94, 0.65);
+    color: #fecdd3;
+  }
+
+  #guideBeacon.gold .beacon-ring {
+    border-color: var(--gold-bright);
+    box-shadow: 0 0 18px rgba(232, 195, 116, 0.6);
+  }
+
+  #guideBeacon.gold .beacon-ring-2 {
+    border-color: #ffffff;
+    background: rgba(232, 195, 116, 0.18);
+  }
+
+  #guideBeacon.gold .beacon-label {
+    border-color: rgba(232, 195, 116, 0.65);
+    color: var(--gold-bright);
+  }
+
+  @keyframes beaconPulse {
+    0% { transform: scale(0.72); opacity: 0.95; }
+    75% { transform: scale(1.38); opacity: 0.1; }
+    100% { transform: scale(1.42); opacity: 0; }
+  }
+
+  @keyframes beaconTap {
+    0%, 100% { transform: scale(1); }
+    45% { transform: scale(0.84); }
+  }
+
+  /* Animated Rotate Drag Cue on Canvas during Step 4 */
+  #guideDragCue {
+    position: absolute;
+    left: 50%;
+    top: 52%;
+    transform: translate(-50%, -50%);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+    z-index: 14;
+  }
+
+  #guideDragCue.visible {
+    display: flex;
+  }
+
+  .drag-track {
+    position: relative;
+    width: 144px;
+    height: 46px;
+    border-radius: var(--radius-pill);
+    background: rgba(14, 21, 34, 0.56);
+    border: 1px dashed rgba(232, 195, 116, 0.55);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    color: rgba(250, 224, 156, 0.65);
+  }
+
+  .drag-knob {
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    width: 34px;
+    height: 34px;
+    margin-top: -17px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--gold-bright), var(--gold-deep));
+    color: #14110b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 18px rgba(232, 195, 116, 0.5);
+    animation: dragSwipe 2.1s ease-in-out infinite;
+  }
+
+  @keyframes dragSwipe {
+    0%, 100% { transform: translateX(0px) scale(0.96); }
+    50% { transform: translateX(76px) scale(1.06); }
+  }
+
+  /* Compact Floating Guide Banner (Level 1 Only) */
+  #guideCard {
+    position: absolute;
+    left: 50%;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+    transform: translateX(-50%);
+    width: min(390px, calc(100% - 20px));
+    padding: 13px 15px;
+    border-radius: 20px;
+    background: linear-gradient(160deg, rgba(19, 29, 46, 0.92), rgba(11, 16, 26, 0.95));
+    border: 1px solid rgba(232, 195, 116, 0.36);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 16;
+    animation: popIn 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  #guideCard.visible {
+    display: flex;
+  }
+
+  .guide-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .guide-step-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: var(--radius-pill);
+    background: rgba(232, 195, 116, 0.16);
+    border: 1px solid rgba(232, 195, 116, 0.34);
+    color: var(--gold-bright);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .guide-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .guide-chip-btn {
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--ink-muted);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .guide-chip-btn:hover {
+    background: rgba(232, 195, 116, 0.18);
+    color: var(--gold-bright);
+  }
+
+  .guide-title {
+    margin: 0;
+    font-family: 'Cinzel', serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .guide-desc {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.42;
+    color: #cbd5e7;
+  }
+
+  .guide-progress-dots {
+    display: flex;
+    gap: 5px;
+    margin-top: 2px;
+  }
+
+  .guide-dot {
+    height: 4px;
+    flex: 1;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.12);
+    transition: background 0.25s ease;
+  }
+
+  .guide-dot.done {
+    background: var(--emerald);
+  }
+
+  .guide-dot.active {
+    background: var(--gold-bright);
+  }
+
+  /* Responsive adjustments for compact mobile viewports */
+  @media (max-width: 400px) {
+    #hud {
+      left: 6px;
+      right: 6px;
+      gap: 4px;
+    }
+    .level-pill {
+      padding: 5px 8px;
+      gap: 4px;
+      min-height: 32px;
+    }
+    .level-pill .lvl-label {
+      font-size: 8px;
+    }
+    .level-pill .lvl-num {
+      font-size: 13px;
+    }
+    .stats-pill {
+      padding: 5px 10px 7px;
+      gap: 6px;
+      min-height: 32px;
+    }
+    .stat-item {
+      font-size: 12px;
+      gap: 3px;
+    }
+    .stat-item svg {
+      width: 12px;
+      height: 12px;
+    }
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+    }
+    .icon-btn svg {
+      width: 14px;
+      height: 14px;
+    }
+    .hud-actions {
+      gap: 4px;
+    }
+  }
+
+  @media (max-height: 640px) {
+    .brand-logo {
+      width: 92px;
+      height: 92px;
+    }
+    .brand-title {
+      font-size: 28px;
+    }
+    .start-card {
+      padding: 20px 20px 18px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- Fullscreen 3D BabylonJS Canvas -->
+<canvas id="renderCanvas"></canvas>
+
+<!-- =========================================================
+     GAMEPLAY HEADER HUD (Visible only while playing)
+     Left: Level number only | Center: Snakes left + Timer
+     Right: Audio, Hint (left of Resume), Resume/Pause
+     ========================================================= -->
+<header id="hud" aria-label="Game Header">
+  <!-- Left: Level Number Only -->
+  <div class="level-pill" aria-label="Current Level">
+    <span class="lvl-label">LVL</span>
+    <span class="lvl-num" id="hudLevel">1</span>
+  </div>
+
+  <!-- Center: Redesigned Snakes Left & Timer -->
+  <div class="stats-pill" aria-label="Level Progress">
+    <div class="stat-item" title="Serpents Remaining">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 18c2.5 0 3.5-2 3.5-4s1.5-4 4.5-4 4.5 2 4.5 4c0 1.4 1 2.2 2.5 2.2"/>
+        <path d="M12 10c0-2.5 1.8-4.5 4.2-4.5 1.7 0 3 .9 3.6 2.1"/>
+        <circle cx="17.8" cy="5.6" r="1.1" fill="#fae09c" stroke="none"/>
+      </svg>
+      <span id="hudLeft">0</span><span class="stat-sub" id="hudTotal">/0</span>
+    </div>
+    <div class="stat-divider"></div>
+    <div class="stat-item" title="Elapsed Time">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#e8c374" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"/>
+        <polyline points="12 7 12 12 15.2 14"/>
+      </svg>
+      <span id="hudTimer">0:00</span>
+    </div>
+    <div class="stats-progress">
+      <div class="stats-progress-bar" id="hudProgress"></div>
+    </div>
+  </div>
+
+  <!-- Right: Audio, Hint (just left of Resume), and Resume/Pause -->
+  <div class="hud-actions">
+    <button class="icon-btn" id="btnAudio" onclick="toggleAudio()" aria-label="Toggle Audio" title="Audio">
+      <svg id="iconAudio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+      </svg>
+    </button>
+
+    <button class="icon-btn hint-btn" id="btnHint" onclick="triggerHint()" aria-label="Hint" title="Hint">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 18h6"/>
+        <path d="M10 22h4"/>
+        <path d="M12 2a7 7 0 0 0-4 12.7V16a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-1.3A7 7 0 0 0 12 2z"/>
+      </svg>
+    </button>
+
+    <button class="icon-btn resume-btn" id="btnResumeMenu" onclick="openPauseMenu()" aria-label="Pause and Menu" title="Menu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="6" y="4" width="4" height="16" rx="1.5"/>
+        <rect x="14" y="4" width="4" height="16" rx="1.5"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<!-- Subtle floating feedback toast -->
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- Interactive Level 1 Guide: 3D-Projected Tap Beacon, Rotate Cue & Step Banner -->
+<div id="guideBeacon" aria-hidden="true">
+  <div class="beacon-ring"></div>
+  <div class="beacon-ring-2"></div>
+  <div class="beacon-label" id="guideBeaconLabel">Tap</div>
+</div>
+
+<div id="guideDragCue" aria-hidden="true">
+  <div class="drag-track">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+    <div class="drag-knob">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 11V6a2 2 0 0 0-4 0"/>
+        <path d="M14 10V4a2 2 0 0 0-4 0v6"/>
+        <path d="M10 10.5V6a2 2 0 0 0-4 0v8"/>
+        <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>
+      </svg>
+    </div>
+  </div>
+</div>
+
+<aside id="guideCard" aria-live="polite" aria-label="Level 1 Interactive Guide">
+  <div class="guide-top">
+    <span class="guide-step-pill" id="guideStepPill">Guide · 1 / 5</span>
+    <div class="guide-controls">
+      <button class="guide-chip-btn" id="btnGuideFocus" onclick="focusGuideTarget()" title="Turn toward serpent">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+        Focus
+      </button>
+      <button class="guide-chip-btn" onclick="skipGuide()">Skip</button>
+    </div>
+  </div>
+  <h3 class="guide-title" id="guideTitle">Tap a Clear Serpent</h3>
+  <p class="guide-desc" id="guideDesc">Tap the pulsing serpent whose path ahead is open to send it gliding off the marble face.</p>
+  <div class="guide-progress-dots" id="guideDots">
+    <div class="guide-dot active"></div>
+    <div class="guide-dot"></div>
+    <div class="guide-dot"></div>
+    <div class="guide-dot"></div>
+    <div class="guide-dot"></div>
+  </div>
+</aside>
+
+<!-- =========================================================
+     START SCREEN WITH BESPOKE LOGO & PLAY / RESUME / HOW TO PLAY
+     ========================================================= -->
+<section id="startScreen" class="overlay active" aria-label="Start Screen">
+  <div class="start-card">
+    <!-- Custom Bespoke SVG Logo: Golden-Emerald Serpent coiled around a Rounded White Marble Cube -->
+    <svg class="brand-logo" viewBox="0 0 140 140" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="marbleTop" x1="25" y1="20" x2="115" y2="75" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#ffffff"/>
+          <stop offset="60%" stop-color="#eef0f5"/>
+          <stop offset="100%" stop-color="#d8dde8"/>
+        </linearGradient>
+        <linearGradient id="marbleLeft" x1="20" y1="55" x2="70" y2="122" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#e5e9f2"/>
+          <stop offset="100%" stop-color="#bfc7d9"/>
+        </linearGradient>
+        <linearGradient id="marbleRight" x1="70" y1="55" x2="120" y2="122" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#d6dce8"/>
+          <stop offset="100%" stop-color="#a8b4cb"/>
+        </linearGradient>
+        <linearGradient id="serpentGrad" x1="22" y1="28" x2="118" y2="112" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#5eead4"/>
+          <stop offset="45%" stop-color="#10b981"/>
+          <stop offset="100%" stop-color="#e8c374"/>
+        </linearGradient>
+        <linearGradient id="goldRing" x1="15" y1="15" x2="125" y2="125" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#fae09c"/>
+          <stop offset="100%" stop-color="#b88c3a"/>
+        </linearGradient>
+      </defs>
+
+      <!-- Outer Subtle Halo Ring -->
+      <circle cx="70" cy="70" r="62" stroke="url(#goldRing)" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="6 5"/>
+
+      <!-- Rounded Isometric Marble Cube -->
+      <path d="M70 20 L114 44 Q118 46.5 118 51.5 L118 93 Q118 98 114 100.5 L74 122 Q70 124 66 122 L26 100.5 Q22 98 22 93 L22 51.5 Q22 46.5 26 44 Z" fill="url(#marbleLeft)" stroke="#ffffff" stroke-opacity="0.65" stroke-width="1.4"/>
+      <path d="M70 20 L114 44 Q117 45.8 117 48 L70 73 L23 48 Q23 45.8 26 44 Z" fill="url(#marbleTop)"/>
+      <path d="M70 73 L117 48 L117 93 Q117 97.5 113.5 99.5 L70 123 Z" fill="url(#marbleRight)"/>
+
+      <!-- Subtle Carved Grid Accent Lines on Marble Cube -->
+      <path d="M47 33 L94 59 M35 40 L82 66 M93 33 L46 59 M105 40 L58 66" stroke="#9aa6bf" stroke-opacity="0.35" stroke-width="1"/>
+      <path d="M36 62 Q48 76 42 94 M84 74 Q98 82 106 72" stroke="#98a5be" stroke-opacity="0.4" stroke-width="1.2" stroke-linecap="round"/>
+
+      <!-- Coiled Emerald & Gold Serpent Wrapping the Monolith -->
+      <path d="M29 88 C22 72, 37 56, 56 64 C74 72, 86 92, 105 84 C122 76, 118 51, 98 46 C83 42, 72 47, 65 40 C58 34, 65 23, 79 25" stroke="url(#serpentGrad)" stroke-width="9.5" stroke-linecap="round" fill="none"/>
+      <path d="M29 88 C22 72, 37 56, 56 64 C74 72, 86 92, 105 84 C122 76, 118 51, 98 46 C83 42, 72 47, 65 40 C58 34, 65 23, 79 25" stroke="#ffffff" stroke-opacity="0.38" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="4 9" fill="none"/>
+
+      <!-- Sculpted Serpent Head + Golden Eye + Crimson Forked Tongue -->
+      <ellipse cx="83" cy="26" rx="9" ry="6.2" transform="rotate(14 83 26)" fill="#10b981" stroke="#fae09c" stroke-width="1.3"/>
+      <circle cx="85.5" cy="24.5" r="1.7" fill="#fae09c"/>
+      <circle cx="86" cy="24.5" r="0.8" fill="#111827"/>
+      <path d="M91.5 28 L98 29.5 M98 29.5 L102 27.5 M98 29.5 L101 32.5" stroke="#fb7185" stroke-width="1.5" stroke-linecap="round"/>
+    </svg>
+
+    <h1 class="brand-title">SERPENTIS</h1>
+    <div class="brand-sub">Marble Labyrinth</div>
+    <p class="brand-desc">Rotate the white marble monolith and guide every serpent off its 8×8 face without colliding.</p>
+
+    <div class="score-badge" id="startScoreBadge">
+      <span>★</span>
+      <span id="startTotalScore">Total Score: 0</span>
+    </div>
+
+    <div class="start-actions">
+      <button class="btn-primary" id="btnStartPlay" onclick="playFromStart()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+          <polygon points="6 4 20 12 6 20 6 4"/>
+        </svg>
+        <span id="startPlayLabel">Play</span>
+      </button>
+
+      <button class="btn-secondary" id="btnStartRestart" onclick="restartFromStart()" style="display:none;">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="1 4 1 10 7 10"/>
+          <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>
+        </svg>
+        <span id="startRestartLabel">Restart Level</span>
+      </button>
+
+      <button class="btn-secondary" id="btnStartHowTo" onclick="openHowToPlay(true)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+          <line x1="12" y1="17" x2="12.01" y2="17"/>
+        </svg>
+        <span>How to Play</span>
+      </button>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================
+     MODAL OVERLAY (Pause/Resume, Levels Panel, Level Complete, How-To)
+     ========================================================= -->
+<div id="modalOverlay" class="overlay" aria-modal="true" role="dialog"></div>
+
+<!-- BabylonJS 6.49 Engine -->
+<script src="https://cdn.jsdelivr.net/npm/babylonjs@6.49.0/babylon.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     CONSTANTS & HELPERS
+     ========================================================= */
+  const B = BABYLON;
+  const $ = id => document.getElementById(id);
+  const GRID_N = 8;                        // Fixed 8x8 landscape grid on every face
+  const TOTAL_LEVELS = 100;                // 100 meaningful, escalating levels
+  const CUBE_HALF = 1.0;                   // Half-size of rounded marble cube
+  const BEVEL_R = 0.135;                   // Smooth rounded corner & edge radius
+  const INNER_HALF = CUBE_HALF - BEVEL_R;  // Flat inner core half-size
+  const GRID_HALF = 0.835;                 // Flat 8x8 landscape plateau half-extent
+  const SNAKE_ELEV = 0.036;                // Resting height of snake spine above marble face
+  const cellKey = c => `${c[0]},${c[1]},${c[2]}`;
+  const vec3 = a => new B.Vector3(a[0], a[1], a[2]);
+  const clampVal = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  /* =========================================================
+     SAVE MANAGER (LocalStorage State, Progress & Score Save)
+     ========================================================= */
+  const SAVE_KEY = 'serpentis_save_v3';
+  const Save = {
+    data: { stars: {}, best: {}, scores: {}, totalScore: 0, maxUnlocked: 1, activeRun: null, tutorialDone: false },
+    load() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem('serpentis_save_v2');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          this.data.stars = parsed.stars || {};
+          this.data.best = parsed.best || {};
+          this.data.scores = parsed.scores || {};
+          this.data.maxUnlocked = Math.max(1, Math.min(TOTAL_LEVELS, parsed.maxUnlocked || 1));
+          this.data.activeRun = parsed.activeRun || null;
+          this.data.tutorialDone = Boolean(parsed.tutorialDone);
+          this.recalcTotalScore();
+        }
+      } catch (e) { /* Ignore storage restrictions */ }
+    },
+    recalcTotalScore() {
+      this.data.totalScore = Object.values(this.data.scores).reduce((sum, v) => sum + (Number(v) || 0), 0);
+    },
+    put() {
+      try {
+        this.recalcTotalScore();
+        localStorage.setItem(SAVE_KEY, JSON.stringify(this.data));
+      } catch (e) { /* Ignore storage restrictions */ }
+    },
+    saveActiveRun(runState) {
+      this.data.activeRun = runState;
+      this.put();
+    },
+    clearActiveRun() {
+      this.data.activeRun = null;
+      this.put();
+    }
+  };
+  Save.load();
+
+  /* =========================================================
+     PROCEDURAL WEB AUDIO SYNTHESIZER (Zero External Audio URLs)
+     ========================================================= */
+  let audioCtx = null;
+  let audioEnabled = true;
+  let comboIdx = 0;
+
+  function ensureAudio() {
+    if (!audioEnabled) return null;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function playTone(freq, dur = 0.14, type = 'sine', vol = 0.08, freqEnd = null, delay = 0) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0);
+      if (freqEnd !== null) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t0 + dur);
+      }
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(vol, t0 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    } catch (e) { /* Ignore audio errors */ }
+  }
+
+  function sfxSlither() {
+    const pentatonic = [392, 440, 493.88, 587.33, 659.25, 783.99, 880];
+    const base = pentatonic[comboIdx % pentatonic.length];
+    comboIdx++;
+    playTone(base, 0.22, 'triangle', 0.07, base * 1.28);
+    playTone(base * 1.5, 0.18, 'sine', 0.04, base * 1.85, 0.04);
+  }
+
+  function sfxBlocked() {
+    comboIdx = 0;
+    playTone(175, 0.18, 'sawtooth', 0.055, 115);
+    playTone(130, 0.20, 'triangle', 0.06, 92, 0.05);
+  }
+
+  function sfxHint() {
+    playTone(587.33, 0.16, 'sine', 0.06, 783.99);
+    playTone(880, 0.24, 'sine', 0.055, 1174.66, 0.09);
+  }
+
+  function sfxWin() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+      playTone(f, 0.36, 'triangle', 0.075, f * 1.01, idx * 0.09);
+    });
+  }
+
+  function sfxClick() {
+    playTone(520, 0.06, 'sine', 0.04, 620);
+  }
+
+  window.toggleAudio = function () {
+    audioEnabled = !audioEnabled;
+    const btn = $('btnAudio');
+    btn.classList.toggle('muted', !audioEnabled);
+    $('iconAudio').innerHTML = audioEnabled
+      ? '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>'
+      : '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>';
+    if (audioEnabled) sfxClick();
+  };
+
+  /* =========================================================
+     FLOATING TOAST HELPER
+     ========================================================= */
+  let toastTimer = null;
+  function showToast(msg, ms = 1800) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+  }
+
+  /* =========================================================
+     MEANINGFUL 8x8 LEVEL CATALOG (100 LEVELS) & MULTI-FACE
+     INTERLOCKING GENERATOR (SMALL + BIG WRAPPING SERPENTS)
+     ========================================================= */
+  const LEVEL_PREFIXES = [
+    'Sunlit', 'Marble', 'Emerald', 'Gilded', 'Sapphire',
+    'Ivory', 'Ruby', 'Amber', 'Obsidian', 'Sovereign'
+  ];
+  const LEVEL_NOUNS = [
+    'Awakening', 'Courtyard', 'Terrace', 'Cloister', 'Crossing',
+    'Promenade', 'Weave', 'Sanctuary', 'Lattice', 'Labyrinth'
+  ];
+  const LEVEL_NAMES = [
+    'First Awakening', 'Twin Courtyards', 'Marble Terrace', 'Four Winds', 'Sunlit Cloister',
+    'Coiled Gardens', 'Emerald Crossing', 'Ivory Crossroads', 'Viper Promenade', 'Sunken Arcade',
+    'Sapphire Weave', 'Border Sentinels', 'Spiral Sanctuary', 'Gilded Lattice', 'Ruby Knot',
+    'Whispering Plaza', 'Amber Corridor', 'Twin Spirals', 'Colonnade Lock', 'Orchid Maze',
+    'Citadel Steps', 'Serpent Knot', 'Royal Pavilion', 'Crossed Paths', 'Jade Bastion',
+    'Labyrinth Gate', 'Obsidian Ring', 'Mirror Faces', 'Crown of Stone', 'Coiled Vault',
+    'Grand Promenade', 'Interlocking Hall', 'Sovereign Weave', 'Marble Cascade', 'Viper Citadel',
+    'Gilded Spiral', 'Stone Tapestry', 'Emerald Monolith', 'Shadowed Arch', 'Temple of Coils',
+    'Apex Courtyard', 'Imperial Lattice', 'Sapphire Fortress', 'Eternal Knot', 'Onyx Chambers',
+    'Crown Labyrinth', 'Astral Monolith', 'Sovereign Sanctum', 'Grand Serpentis', 'Apex of Marble'
+  ];
+
+  function getLevelName(L) {
+    if (L <= LEVEL_NAMES.length) return LEVEL_NAMES[L - 1];
+    const idx = L - LEVEL_NAMES.length - 1;
+    return `${LEVEL_PREFIXES[idx % LEVEL_PREFIXES.length]} ${LEVEL_NOUNS[Math.floor(idx / LEVEL_PREFIXES.length) % LEVEL_NOUNS.length]}`;
+  }
+
+  // Deterministic PRNG (Mulberry32)
+  const makeRng = seed => () => {
+    seed |= 0;
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  // All 6 cube faces defined as [axisIndex, sign]
+  const ALL_FACES = [
+    [2, -1], [0, 1], [1, 1], [0, -1], [2, 1], [1, -1]
+  ];
+
+  // Returns [faceAxis, faceSign] for any 8x8 surface cell coordinate
+  function getCellFace(c) {
+    if (Math.abs(c[0]) === GRID_N) return [0, Math.sign(c[0])];
+    if (Math.abs(c[1]) === GRID_N) return [1, Math.sign(c[1])];
+    return [2, Math.sign(c[2])];
+  }
+
+  // Steps one 8x8 grid cell along a face tangent axis, seamlessly wrapping across cube edges onto adjacent faces
+  function stepCell(c, a, s, stepAx, stepSg) {
+    const nxt = c.slice();
+    const nv = c[stepAx] + 2 * stepSg;
+    if (Math.abs(nv) < GRID_N) {
+      nxt[stepAx] = nv;
+      return { cell: nxt, a, s, contAx: stepAx, contSg: stepSg, wrapped: false };
+    }
+    const newA = stepAx;
+    const newS = stepSg;
+    nxt[newA] = newS * GRID_N;
+    nxt[a] = s * (GRID_N - 1);
+    return { cell: nxt, a: newA, s: newS, contAx: a, contSg: -s, wrapped: true };
+  }
+
+  // Computes head forward exit direction & face normal (supports heads that just wrapped from an adjacent face)
+  function getHeadInfo(path) {
+    const head = path[path.length - 1];
+    const prev = path[path.length - 2];
+    const [ha, hs] = getCellFace(head);
+    const [pa, ps] = getCellFace(prev);
+    const dir = [0, 0, 0];
+    if (ha === pa && hs === ps) {
+      for (let i = 0; i < 3; i++) {
+        if (i !== ha) dir[i] = Math.sign(head[i] - prev[i]);
+      }
+    } else {
+      dir[pa] = -ps;
+    }
+    const nrm = [0, 0, 0];
+    nrm[ha] = hs;
+    return { dir, nrm, headA: ha, headS: hs };
+  }
+
+  // Computes the straight exit trajectory from a snake's head to the edge of its head's own face
+  function computeTrajectory(snake) {
+    const ax = snake.dir.findIndex(v => v !== 0);
+    const sg = snake.dir[ax];
+    const p = snake.path[snake.path.length - 1].slice();
+    const out = [];
+    while (true) {
+      p[ax] += 2 * sg;
+      if (Math.abs(p[ax]) > GRID_N) break;
+      out.push(cellKey(p));
+    }
+    return out;
+  }
+
+  // Analyzes solvability & calculates dependency wave depth
+  function analyzePuzzle(snakesList) {
+    const map = new Map();
+    const rem = new Set(snakesList.map(s => s.id));
+    snakesList.forEach(s => s.path.forEach(p => map.set(cellKey(p), s.id)));
+
+    let waves = 0;
+    let initiallyBlocked = 0;
+    let multiFaceCount = 0;
+    snakesList.forEach(s => {
+      if (s.traj.some(k => map.has(k) && map.get(k) !== s.id)) initiallyBlocked++;
+      if (s.spansMultipleFaces) multiFaceCount++;
+    });
+
+    while (rem.size > 0) {
+      const waveFree = [];
+      for (const id of rem) {
+        const s = snakesList[id];
+        if (!s.traj.some(k => map.has(k) && map.get(k) !== id)) {
+          waveFree.push(s);
+        }
+      }
+      if (!waveFree.length) return { solvable: false, waves, blockedRatio: 0, multiFaceCount };
+      waves++;
+      for (const s of waveFree) {
+        rem.delete(s.id);
+        s.path.forEach(p => map.delete(cellKey(p)));
+      }
+    }
+    return {
+      solvable: true,
+      waves,
+      blockedRatio: snakesList.length ? initiallyBlocked / snakesList.length : 0,
+      multiFaceCount
+    };
+  }
+
+  // Per-level architectural blueprint across 100 levels with small + big multi-face serpents
+  function getLevelConfig(L) {
+    const t = Math.min(1, (L - 1) / (TOTAL_LEVELS - 1));
+    let faceCount = 6;
+    if (L === 1) faceCount = 3;
+    else if (L === 2) faceCount = 4;
+    else if (L === 3) faceCount = 5;
+
+    const archetypes = ['balanced', 'winding', 'woven', 'spiral', 'perimeter', 'dense'];
+    const archetype = L <= 2 ? 'balanced' : archetypes[(L - 1) % archetypes.length];
+
+    const targetSnakes = L === 1 ? 12
+      : L === 2 ? 16
+      : L === 3 ? 20
+      : L === 4 ? 24
+      : Math.round(26 + t * 34);
+
+    const bigChance = Math.min(0.40, 0.18 + t * 0.22);
+    const medChance = 0.34;
+    const maxBigLen = Math.min(15, Math.round(9 + t * 6));
+    const lockChance = Math.min(0.95, 0.52 + t * 0.43);
+
+    let straightBias = 0.58;
+    if (archetype === 'winding') straightBias = 0.30;
+    else if (archetype === 'woven') straightBias = 0.80;
+    else if (archetype === 'spiral') straightBias = 0.40;
+    else if (archetype === 'perimeter') straightBias = 0.68;
+    else if (archetype === 'dense') straightBias = 0.46;
+
+    return {
+      level: L,
+      name: getLevelName(L),
+      faces: ALL_FACES.slice(0, faceCount),
+      targetSnakes,
+      bigChance,
+      medChance,
+      maxBigLen,
+      lockChance,
+      straightBias,
+      archetype
+    };
+  }
+
+  // Generates a single candidate 8x8 multi-face interlocking puzzle for a level config
+  function buildCandidateLevel(cfg, seed) {
+    const R = makeRng(seed);
+    const occ = new Set();
+    const list = [];
+    const faceId = (a, s) => `${a}:${s}`;
+    const activeFaces = new Set(cfg.faces.map(([a, s]) => faceId(a, s)));
+    const trajCellsByFace = new Map();
+
+    const addTrajCells = (a, s, traj) => {
+      const fid = faceId(a, s);
+      if (!trajCellsByFace.has(fid)) trajCellsByFace.set(fid, []);
+      const arr = trajCellsByFace.get(fid);
+      for (const k of traj) arr.push(k);
+    };
+
+    const maxAttempts = cfg.targetSnakes * 48;
+    const perFaceCounts = new Map();
+    cfg.faces.forEach(([a, s]) => perFaceCounts.set(faceId(a, s), 0));
+
+    for (let attempt = 0; attempt < maxAttempts && list.length < cfg.targetSnakes; attempt++) {
+      let chosenFace = cfg.faces[Math.floor(R() * cfg.faces.length)];
+      if (R() < 0.70) {
+        let minC = Infinity;
+        for (const f of cfg.faces) {
+          const c = perFaceCounts.get(faceId(f[0], f[1]));
+          if (c < minC) { minC = c; chosenFace = f; }
+        }
+      }
+
+      const [a0, s0] = chosenFace;
+      const fid0 = faceId(a0, s0);
+      const u0 = (a0 + 1) % 3;
+      const v0 = (a0 + 2) % 3;
+
+      // Mix of Small (3-5), Medium (6-9), and Big (10-15) snakes
+      const roll = R();
+      let desiredLen, preferWrap;
+      if (roll < cfg.bigChance) {
+        desiredLen = 10 + Math.floor(R() * Math.max(1, cfg.maxBigLen - 9));
+        preferWrap = true;
+      } else if (roll < cfg.bigChance + cfg.medChance) {
+        desiredLen = 6 + Math.floor(R() * 4);
+        preferWrap = R() < 0.72;
+      } else {
+        desiredLen = 3 + Math.floor(R() * 3);
+        preferWrap = R() < 0.25;
+      }
+
+      // Prefer locking an earlier snake's trajectory for meaningful puzzle dependencies
+      let startCell = null;
+      const lockPool = trajCellsByFace.get(fid0);
+      if (lockPool && lockPool.length > 0 && R() < cfg.lockChance) {
+        for (let tries = 0; tries < 6; tries++) {
+          const candKey = lockPool[Math.floor(R() * lockPool.length)];
+          if (!occ.has(candKey)) {
+            startCell = candKey.split(',').map(Number);
+            break;
+          }
+        }
+      }
+
+      if (!startCell) {
+        let iu = Math.floor(R() * GRID_N);
+        let iv = Math.floor(R() * GRID_N);
+
+        if (preferWrap && R() < 0.55) {
+          if (R() < 0.5) iu = R() < 0.5 ? Math.floor(R() * 2) : GRID_N - 1 - Math.floor(R() * 2);
+          else iv = R() < 0.5 ? Math.floor(R() * 2) : GRID_N - 1 - Math.floor(R() * 2);
+        } else if (cfg.archetype === 'spiral' && R() < 0.55) {
+          const ring = list.length < cfg.targetSnakes * 0.45 ? [2, 3, 4, 5] : [0, 1, 6, 7];
+          iu = ring[Math.floor(R() * ring.length)];
+        } else if (cfg.archetype === 'perimeter' && R() < 0.5) {
+          if (R() < 0.5) iu = R() < 0.5 ? 0 : GRID_N - 1;
+          else iv = R() < 0.5 ? 0 : GRID_N - 1;
+        }
+
+        const c = [0, 0, 0];
+        c[a0] = s0 * GRID_N;
+        c[u0] = 2 * iu - GRID_N + 1;
+        c[v0] = 2 * iv - GRID_N + 1;
+        if (occ.has(cellKey(c))) continue;
+        startCell = c;
+      }
+
+      // Grow snake path across 1, 2, or 3 marble faces
+      const path = [startCell];
+      const pathSet = new Set([cellKey(startCell)]);
+      let [curA, curS] = getCellFace(startCell);
+      let lastDir = null;
+      let stepsOnFace = 1;
+      let wrapCount = 0;
+
+      for (let step = 1; step < desiredLen; step++) {
+        const tip = path[path.length - 1];
+        const cu = (curA + 1) % 3;
+        const cv = (curA + 2) % 3;
+        const opts = [];
+
+        for (const ax of [cu, cv]) {
+          for (const sg of [-1, 1]) {
+            const res = stepCell(tip, curA, curS, ax, sg);
+            if (!activeFaces.has(faceId(res.a, res.s))) continue;
+            if (res.wrapped && (stepsOnFace < 2 || wrapCount >= 2)) continue;
+            const nk = cellKey(res.cell);
+            if (!occ.has(nk) && !pathSet.has(nk)) {
+              opts.push({ ...res, stepAx: ax, stepSg: sg });
+            }
+          }
+        }
+        if (!opts.length) break;
+
+        let chosen = opts[Math.floor(R() * opts.length)];
+        const wrapOpts = opts.filter(o => o.wrapped);
+
+        if (preferWrap && wrapCount === 0 && wrapOpts.length && R() < 0.72) {
+          chosen = wrapOpts[Math.floor(R() * wrapOpts.length)];
+        } else if (lastDir) {
+          const same = opts.find(o => o.stepAx === lastDir[0] && o.stepSg === lastDir[1]);
+          const turn = opts.filter(o => o.stepAx !== lastDir[0]);
+          if (same && R() < cfg.straightBias) {
+            chosen = same;
+          } else if (turn.length && R() < (1 - cfg.straightBias)) {
+            chosen = turn[Math.floor(R() * turn.length)];
+          }
+        }
+
+        path.push(chosen.cell);
+        pathSet.add(cellKey(chosen.cell));
+        if (chosen.wrapped) {
+          curA = chosen.a;
+          curS = chosen.s;
+          stepsOnFace = 1;
+          wrapCount++;
+        } else {
+          stepsOnFace++;
+        }
+        lastDir = [chosen.contAx, chosen.contSg];
+      }
+
+      if (path.length < 3) continue;
+
+      const orientations = [path, path.slice().reverse()];
+      for (const candidatePath of orientations) {
+        const { dir, nrm, headA, headS } = getHeadInfo(candidatePath);
+        const headFaceKey = faceId(headA, headS);
+        const [tailA, tailS] = getCellFace(candidatePath[0]);
+        const spansMultipleFaces = (headA !== tailA || headS !== tailS) ||
+          candidatePath.some(c => { const [fa, fs] = getCellFace(c); return fa !== headA || fs !== headS; });
+
+        const snake = {
+          id: list.length,
+          path: candidatePath,
+          dir,
+          nrm,
+          face: headFaceKey,
+          spansMultipleFaces,
+          skin: Math.floor(R() * 8),
+          removed: false
+        };
+        snake.traj = computeTrajectory(snake);
+
+        const ownKeys = new Set(candidatePath.map(cellKey));
+        if (snake.traj.some(k => occ.has(k) || ownKeys.has(k))) continue;
+
+        list.push(snake);
+        candidatePath.forEach(p => {
+          occ.add(cellKey(p));
+          const [pa, ps] = getCellFace(p);
+          const pfid = faceId(pa, ps);
+          if (perFaceCounts.has(pfid)) perFaceCounts.set(pfid, perFaceCounts.get(pfid) + 1);
+        });
+        addTrajCells(headA, headS, snake.traj);
+        break;
+      }
+    }
+
+    const analysis = analyzePuzzle(list);
+    return { snakes: list, cfg, analysis };
+  }
+
+  // Selects the richest, deepest puzzle candidate for level L
+  function generateLevel(L) {
+    const cfg = getLevelConfig(L);
+    let best = null;
+    let bestScore = -1;
+    const maxTries = L === 1 ? 14 : 6;
+
+    for (let attempt = 0; attempt < maxTries; attempt++) {
+      const seed = L * 104729 + attempt * 7919 + 31337;
+      const cand = buildCandidateLevel(cfg, seed);
+      if (!cand.analysis.solvable || cand.snakes.length < Math.max(8, cfg.targetSnakes * 0.55)) continue;
+
+      let score =
+        cand.snakes.length * 1.4 +
+        cand.analysis.waves * 9.5 +
+        cand.analysis.blockedRatio * 26 +
+        cand.analysis.multiFaceCount * 4.2;
+
+      // For Level 1, prioritize puzzles that feature a clean blocked->free pair + multi-face snakes for the guide
+      if (L === 1) {
+        const tempOcc = new Map();
+        cand.snakes.forEach(s => s.path.forEach(p => tempOcc.set(cellKey(p), s.id)));
+        const tempBlockers = s => [...new Set(s.traj.map(k => tempOcc.get(k)).filter(id => id !== undefined && id !== s.id))];
+        const hasCleanBlockedPair = cand.snakes.some(s => {
+          const bl = tempBlockers(s);
+          return bl.length === 1 && tempBlockers(cand.snakes[bl[0]]).length === 0;
+        });
+        const hasFreeSingle = cand.snakes.some(s => !s.spansMultipleFaces && tempBlockers(s).length === 0);
+        if (hasCleanBlockedPair) score += 80;
+        if (hasFreeSingle) score += 25;
+        if (cand.analysis.multiFaceCount >= 2) score += 40;
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        best = cand;
+      }
+    }
+
+    if (!best) {
+      best = buildCandidateLevel(cfg, L * 99991 + 17);
+    }
+    return best;
+  }
+
+  /* =========================================================
+     BABYLON.JS 3D STUDIO SCENE & ROUNDED WHITE MARBLE MONOLITH
+     ========================================================= */
+  const canvas = $('renderCanvas');
+  const engine = new B.Engine(canvas, true, { antialias: true, preserveDrawingBuffer: false, stencil: true });
+  engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 2));
+
+  const scene = new B.Scene(engine);
+  scene.clearColor = new B.Color4(0, 0, 0, 0);
+
+  const getIdealRadius = () => {
+    const aspect = engine.getRenderWidth() / Math.max(1, engine.getRenderHeight());
+    return aspect < 0.72 ? 6.45 : aspect < 1.0 ? 5.80 : 5.25;
+  };
+  const cam = new B.ArcRotateCamera('cam', -Math.PI / 2, Math.PI / 2, getIdealRadius(), B.Vector3.Zero(), scene);
+  cam.minZ = 0.1;
+  cam.fov = 0.68;
+
+  // 3-Point Architectural Lighting for White Marble Depth & Polish
+  const hemi = new B.HemisphericLight('hemi', new B.Vector3(0.15, 1, -0.35), scene);
+  hemi.intensity = 0.88;
+  hemi.diffuse = new B.Color3(1.0, 0.99, 0.97);
+  hemi.groundColor = new B.Color3(0.45, 0.52, 0.65);
+
+  const keyLight = new B.DirectionalLight('keyLight', new B.Vector3(-0.45, -0.75, 0.65), scene);
+  keyLight.intensity = 0.82;
+  keyLight.diffuse = new B.Color3(1.0, 0.97, 0.92);
+  keyLight.specular = new B.Color3(1.0, 0.98, 0.94);
+
+  const rimLight = new B.DirectionalLight('rimLight', new B.Vector3(0.6, 0.45, -0.55), scene);
+  rimLight.intensity = 0.36;
+  rimLight.diffuse = new B.Color3(0.75, 0.88, 1.0);
+
+  const hl = new B.HighlightLayer('hl', scene, { blurHorizontalSize: 0.65, blurVerticalSize: 0.65 });
+
+  // Procedural Rounded-Corner, Smooth-Bevel Cube Mesh with exact 8x8 Face UV alignment
+  function createRoundedCubeMesh(halfSize, bevelR, segs = 26) {
+    const inner = halfSize - bevelR;
+    const positions = [];
+    const normals = [];
+    const uvs = [];
+    const indices = [];
+
+    const faces = [
+      { n: [0, 0, -1], r: [1, 0, 0], u: [0, 1, 0] },
+      { n: [0, 0, 1],  r: [-1, 0, 0], u: [0, 1, 0] },
+      { n: [1, 0, 0],  r: [0, 0, 1], u: [0, 1, 0] },
+      { n: [-1, 0, 0], r: [0, 0, -1], u: [0, 1, 0] },
+      { n: [0, 1, 0],  r: [1, 0, 0], u: [0, 0, 1] },
+      { n: [0, -1, 0], r: [1, 0, 0], u: [0, 0, -1] }
+    ];
+
+    let vertOffset = 0;
+
+    for (const f of faces) {
+      for (let iy = 0; iy <= segs; iy++) {
+        const fy = iy / segs;
+        const sy = (fy * 2 - 1) * halfSize;
+
+        for (let ix = 0; ix <= segs; ix++) {
+          const fx = ix / segs;
+          const sx = (fx * 2 - 1) * halfSize;
+
+          const px = f.n[0] * halfSize + f.r[0] * sx + f.u[0] * sy;
+          const py = f.n[1] * halfSize + f.r[1] * sx + f.u[1] * sy;
+          const pz = f.n[2] * halfSize + f.r[2] * sx + f.u[2] * sy;
+
+          const cx = clampVal(px, -inner, inner);
+          const cy = clampVal(py, -inner, inner);
+          const cz = clampVal(pz, -inner, inner);
+
+          let dx = px - cx, dy = py - cy, dz = pz - cz;
+          const len = Math.hypot(dx, dy, dz) || 1;
+          dx /= len; dy /= len; dz /= len;
+
+          positions.push(cx + dx * bevelR, cy + dy * bevelR, cz + dz * bevelR);
+          normals.push(dx, dy, dz);
+          uvs.push(fx, 1 - fy);
+        }
+      }
+
+      const row = segs + 1;
+      for (let iy = 0; iy < segs; iy++) {
+        for (let ix = 0; ix < segs; ix++) {
+          const i00 = vertOffset + iy * row + ix;
+          const i10 = i00 + 1;
+          const i01 = i00 + row;
+          const i11 = i01 + 1;
+          indices.push(i00, i01, i11, i00, i11, i10);
+        }
+      }
+      vertOffset += row * row;
+    }
+
+    const mesh = new B.Mesh('marbleCube', scene);
+    const vd = new B.VertexData();
+    vd.positions = positions;
+    vd.normals = normals;
+    vd.uvs = uvs;
+    vd.indices = indices;
+    vd.applyToMesh(mesh);
+    return mesh;
+  }
+
+  // Procedural Carrara White Marble Diffuse & Carved 8x8 Stone Grid Bump Textures
+  function createMarbleTextures() {
+    const size = 1024;
+    const diffTex = new B.DynamicTexture('marbleDiff', size, scene, true);
+    const ctx = diffTex.getContext();
+
+    const bgGrad = ctx.createLinearGradient(0, 0, size, size);
+    bgGrad.addColorStop(0, '#f8f8fa');
+    bgGrad.addColorStop(0.45, '#f0f2f6');
+    bgGrad.addColorStop(1, '#e6e9f0');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, size, size);
+
+    const R = makeRng(42077);
+    for (let i = 0; i < 42; i++) {
+      const x = R() * size, y = R() * size, r = 90 + R() * 240;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      const shade = R() < 0.5 ? '210,216,228' : '236,232,224';
+      g.addColorStop(0, `rgba(${shade}, ${0.08 + R() * 0.11})`);
+      g.addColorStop(1, `rgba(${shade}, 0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+
+    for (let v = 0; v < 26; v++) {
+      ctx.save();
+      ctx.beginPath();
+      let x = R() * size;
+      let y = R() * size;
+      let ang = R() * Math.PI * 2;
+      ctx.moveTo(x, y);
+      const steps = 18 + Math.floor(R() * 26);
+      for (let s = 0; s < steps; s++) {
+        ang += (R() - 0.5) * 0.72;
+        x += Math.cos(ang) * (18 + R() * 28);
+        y += Math.sin(ang) * (18 + R() * 28);
+        ctx.lineTo(x, y);
+      }
+      const isGoldWisp = v % 7 === 0;
+      ctx.strokeStyle = isGoldWisp
+        ? `rgba(196, 174, 134, ${0.14 + R() * 0.10})`
+        : `rgba(142, 152, 170, ${0.12 + R() * 0.16})`;
+      ctx.lineWidth = 1.2 + R() * 4.2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      ctx.strokeStyle = isGoldWisp ? 'rgba(218, 198, 158, 0.22)' : 'rgba(116, 126, 146, 0.18)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const pad = ((1 - GRID_HALF) / 2) * size;
+    const gridSpan = GRID_HALF * size;
+    const cellPx = gridSpan / GRID_N;
+
+    ctx.strokeStyle = 'rgba(170, 178, 194, 0.42)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(pad - 6, pad - 6, gridSpan + 12, gridSpan + 12);
+
+    for (let gx = 0; gx < GRID_N; gx++) {
+      for (let gy = 0; gy < GRID_N; gy++) {
+        const tx = pad + gx * cellPx;
+        const ty = pad + gy * cellPx;
+        ctx.fillStyle = (gx + gy) % 2 === 0 ? 'rgba(255, 255, 255, 0.18)' : 'rgba(180, 190, 208, 0.08)';
+        ctx.fillRect(tx + 2, ty + 2, cellPx - 4, cellPx - 4);
+      }
+    }
+
+    ctx.lineWidth = 2.4;
+    for (let i = 0; i <= GRID_N; i++) {
+      const pos = pad + i * cellPx;
+      ctx.strokeStyle = 'rgba(136, 146, 166, 0.42)';
+      ctx.beginPath();
+      ctx.moveTo(pos, pad); ctx.lineTo(pos, pad + gridSpan);
+      ctx.moveTo(pad, pos); ctx.lineTo(pad + gridSpan, pos);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(pos + 1.8, pad); ctx.lineTo(pos + 1.8, pad + gridSpan);
+      ctx.moveTo(pad, pos + 1.8); ctx.lineTo(pad + gridSpan, pos + 1.8);
+      ctx.stroke();
+      ctx.lineWidth = 2.4;
+    }
+
+    const cornerLen = 20;
+    ctx.strokeStyle = 'rgba(205, 175, 114, 0.58)';
+    ctx.lineWidth = 3.2;
+    const corners = [
+      [pad, pad, 1, 1],
+      [pad + gridSpan, pad, -1, 1],
+      [pad, pad + gridSpan, 1, -1],
+      [pad + gridSpan, pad + gridSpan, -1, -1]
+    ];
+    for (const [cx, cy, sx, sy] of corners) {
+      ctx.beginPath();
+      ctx.moveTo(cx + sx * cornerLen, cy);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx, cy + sy * cornerLen);
+      ctx.stroke();
+    }
+
+    diffTex.update();
+
+    const bumpTex = new B.DynamicTexture('marbleBump', 512, scene, true);
+    const bctx = bumpTex.getContext();
+    bctx.fillStyle = '#8080ff';
+    bctx.fillRect(0, 0, 512, 512);
+    const bPad = ((1 - GRID_HALF) / 2) * 512;
+    const bSpan = GRID_HALF * 512;
+    const bCell = bSpan / GRID_N;
+    bctx.strokeStyle = '#6262e8';
+    bctx.lineWidth = 2.2;
+    for (let i = 0; i <= GRID_N; i++) {
+      const p = bPad + i * bCell;
+      bctx.beginPath();
+      bctx.moveTo(p, bPad); bctx.lineTo(p, bPad + bSpan);
+      bctx.moveTo(bPad, p); bctx.lineTo(bPad + bSpan, p);
+      bctx.stroke();
+    }
+    bumpTex.update();
+
+    return { diffTex, bumpTex };
+  }
+
+  const cube = createRoundedCubeMesh(CUBE_HALF, BEVEL_R, 26);
+  const marbleMat = new B.StandardMaterial('marbleMat', scene);
+  const { diffTex: marbleDiff, bumpTex: marbleBump } = createMarbleTextures();
+  marbleMat.diffuseTexture = marbleDiff;
+  marbleMat.bumpTexture = marbleBump;
+  marbleMat.bumpTexture.level = 0.25;
+  marbleMat.specularColor = new B.Color3(0.42, 0.44, 0.48);
+  marbleMat.specularPower = 48;
+  marbleMat.ambientColor = new B.Color3(0.25, 0.27, 0.30);
+  marbleMat.backFaceCulling = false;
+  cube.material = marbleMat;
+
+  /* =========================================================
+     JEWEL-TONED SCALED SERPENT MATERIALS & SPARKLE TEXTURE
+     ========================================================= */
+  const SNAKE_PALETTES = [
+    { name: 'Emerald',  base: '#0f9b6c', dark: '#064e3b', accent: '#6ee7b7', glow: '#34d399', eye: '#fde68a' },
+    { name: 'Sapphire', base: '#2563eb', dark: '#1e3a8a', accent: '#93c5fd', glow: '#60a5fa', eye: '#fef08a' },
+    { name: 'Ruby',     base: '#dc2626', dark: '#7f1d1d', accent: '#fca5a5', glow: '#fb7185', eye: '#fde047' },
+    { name: 'Amber',    base: '#d97706', dark: '#78350f', accent: '#fcd34d', glow: '#fbbf24', eye: '#fef9c3' },
+    { name: 'Amethyst', base: '#7c3aed', dark: '#4c1d95', accent: '#c4b5fd', glow: '#a78bfa', eye: '#fde68a' },
+    { name: 'Teal',     base: '#0891b2', dark: '#164e63', accent: '#67e8f9', glow: '#22d3ee', eye: '#fef08a' },
+    { name: 'Crimson',  base: '#db2777', dark: '#831843', accent: '#f9a8d4', glow: '#f472b6', eye: '#fde047' },
+    { name: 'Obsidian', base: '#334155', dark: '#0f172a', accent: '#e8c374', glow: '#f3d58d', eye: '#34d399' }
+  ];
+
+  function createSnakeScaleTexture(pal, idx) {
+    const tex = new B.DynamicTexture(`scaleTex_${idx}`, 256, scene, true);
+    const ctx = tex.getContext();
+    ctx.fillStyle = pal.base;
+    ctx.fillRect(0, 0, 256, 256);
+
+    const rows = 8, cols = 8;
+    const rw = 256 / cols, rh = 256 / rows;
+    for (let r = -1; r <= rows; r++) {
+      for (let c = -1; c <= cols; c++) {
+        const cx = (c + (r % 2 === 0 ? 0.5 : 0)) * rw;
+        const cy = r * rh;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - rh * 0.55);
+        ctx.lineTo(cx + rw * 0.52, cy);
+        ctx.lineTo(cx, cy + rh * 0.55);
+        ctx.lineTo(cx - rw * 0.52, cy);
+        ctx.closePath();
+
+        const g = ctx.createLinearGradient(cx, cy - rh * 0.5, cx, cy + rh * 0.5);
+        g.addColorStop(0, pal.accent);
+        g.addColorStop(0.45, pal.base);
+        g.addColorStop(1, pal.dark);
+        ctx.fillStyle = g;
+        ctx.fill();
+
+        ctx.strokeStyle = pal.dark;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+    }
+    tex.uScale = 2.0;
+    tex.vScale = 1.0;
+    tex.update();
+    return tex;
+  }
+
+  const snakeMats = SNAKE_PALETTES.map((pal, idx) => {
+    const m = new B.StandardMaterial(`snakeMat_${idx}`, scene);
+    m.diffuseTexture = createSnakeScaleTexture(pal, idx);
+    m.specularColor = new B.Color3(0.55, 0.55, 0.55);
+    m.specularPower = 38;
+    m.emissiveColor = B.Color3.FromHexString(pal.dark).scale(0.32);
+    return m;
+  });
+
+  const headMats = SNAKE_PALETTES.map((pal, idx) => {
+    const m = new B.StandardMaterial(`headMat_${idx}`, scene);
+    m.diffuseColor = B.Color3.FromHexString(pal.base);
+    m.specularColor = new B.Color3(0.62, 0.62, 0.62);
+    m.specularPower = 52;
+    m.emissiveColor = B.Color3.FromHexString(pal.dark).scale(0.38);
+    return m;
+  });
+
+  const eyeMats = SNAKE_PALETTES.map((pal, idx) => {
+    const m = new B.StandardMaterial(`eyeMat_${idx}`, scene);
+    m.diffuseColor = B.Color3.FromHexString(pal.eye);
+    m.emissiveColor = B.Color3.FromHexString(pal.eye).scale(0.6);
+    m.specularColor = B.Color3.White();
+    return m;
+  });
+
+  const pupilMat = new B.StandardMaterial('pupilMat', scene);
+  pupilMat.diffuseColor = new B.Color3(0.04, 0.05, 0.08);
+  pupilMat.specularColor = new B.Color3(0.8, 0.8, 0.8);
+
+  const tongueMat = new B.StandardMaterial('tongueMat', scene);
+  tongueMat.diffuseColor = new B.Color3(0.95, 0.22, 0.36);
+  tongueMat.emissiveColor = new B.Color3(0.55, 0.08, 0.16);
+
+  // Soft radial glow particle texture
+  const sparkleTex = new B.DynamicTexture('sparkleTex', 64, scene, false);
+  (() => {
+    const gctx = sparkleTex.getContext();
+    const grad = gctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.4, 'rgba(255,255,255,0.6)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    gctx.fillStyle = grad;
+    gctx.fillRect(0, 0, 64, 64);
+    sparkleTex.hasAlpha = true;
+    sparkleTex.update();
+  })();
+
+  /* =========================================================
+     GAMEPLAY STATE
+     ========================================================= */
+  let snakes = [];
+  let occMap = new Map();
+  let currentLevel = 1;
+  let currentLevelName = '';
+  let mistakes = 0;
+  let hintsUsed = 0;
+  let elapsedMs = 0;
+  let playing = false;
+  let paused = false;
+  let onStartScreen = true;
+  let sessionId = 0;
+  let goalNormal = null;
+  let rotVelX = 0;
+  let rotVelY = 0;
+  let globalTime = 0;
+  let lastHudSync = 0;
+  let lastAutoSave = 0;
+
+  const activeParticles = new Set();
+  const movingSnakes = new Set();
+  const recoilingSnakes = new Set();
+  const hintingSnakes = new Set();
+
+  /* =========================================================
+     3D SERPENT SPLINE GEOMETRY & MULTI-FACE SURFACE MAPPING
+     ========================================================= */
+
+  // Projects an arbitrary 3D point onto the rounded marble cube surface + elevation, returning { pos, nrm }
+  function projectToRoundedSurface(pt, elev = SNAKE_ELEV) {
+    const cx = clampVal(pt.x, -INNER_HALF, INNER_HALF);
+    const cy = clampVal(pt.y, -INNER_HALF, INNER_HALF);
+    const cz = clampVal(pt.z, -INNER_HALF, INNER_HALF);
+    let dx = pt.x - cx;
+    let dy = pt.y - cy;
+    let dz = pt.z - cz;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1e-6) {
+      const ax = Math.abs(pt.x), ay = Math.abs(pt.y), az = Math.abs(pt.z);
+      if (ax >= ay && ax >= az) dx = Math.sign(pt.x) || 1;
+      else if (ay >= az) dy = Math.sign(pt.y) || 1;
+      else dz = Math.sign(pt.z) || 1;
+    } else {
+      dx /= len; dy /= len; dz /= len;
+    }
+    const r = BEVEL_R + elev;
+    return {
+      pos: new B.Vector3(cx + dx * r, cy + dy * r, cz + dz * r),
+      nrm: new B.Vector3(dx, dy, dz)
+    };
+  }
+
+  // Maps an 8x8 surface cell integer coordinate to its exact resting 3D position and face normal
+  function cellToSurfacePoint(c, elev = SNAKE_ELEV) {
+    const [a, s] = getCellFace(c);
+    const p = [0, 0, 0];
+    const n = [0, 0, 0];
+    for (let i = 0; i < 3; i++) {
+      if (i === a) {
+        p[i] = s * (CUBE_HALF + elev);
+        n[i] = s;
+      } else {
+        p[i] = (c[i] / GRID_N) * GRID_HALF;
+      }
+    }
+    return { pos: new B.Vector3(p[0], p[1], p[2]), nrm: new B.Vector3(n[0], n[1], n[2]) };
+  }
+
+  // Samples interpolated position and normal along a snake's polyline at arc-length u
+  function samplePolylineAt(s, u) {
+    const maxU = s.cum[s.cum.length - 1];
+    const clamped = clampVal(u, 0, maxU);
+    let idx = 1;
+    while (idx < s.cum.length - 1 && s.cum[idx] < clamped) idx++;
+    const segLen = s.cum[idx] - s.cum[idx - 1];
+    const frac = segLen > 1e-6 ? (clamped - s.cum[idx - 1]) / segLen : 0;
+    const pos = B.Vector3.Lerp(s.polyPos[idx - 1], s.polyPos[idx], frac);
+    const nrm = B.Vector3.Lerp(s.polyNrm[idx - 1], s.polyNrm[idx], frac);
+    if (nrm.lengthSquared() > 1e-6) nrm.normalize();
+    else nrm.copyFrom(s.nrmVec);
+    return { pos, nrm };
+  }
+
+  // Builds the current 3D sample path for the snake's body with sinusoidal slithering & buoyant hint lift
+  function sampleSnakeBody(s) {
+    const pts = new Array(s.M);
+    const nrms = new Array(s.M);
+
+    for (let i = 0; i < s.M; i++) {
+      const t = i / (s.M - 1);
+      const u = s.prog + s.Lb * t;
+      const sample = samplePolylineAt(s, u);
+      pts[i] = sample.pos;
+      nrms[i] = sample.nrm;
+    }
+
+    if (s.slitherAmp > 0.0002 || s.hintLift > 0.0002) {
+      const displaced = new Array(s.M);
+      for (let i = 0; i < s.M; i++) {
+        const t = i / (s.M - 1);
+        const pPrev = pts[Math.max(0, i - 1)];
+        const pNext = pts[Math.min(s.M - 1, i + 1)];
+        const tan = pNext.subtract(pPrev);
+        if (tan.lengthSquared() < 1e-8) tan.copyFrom(s.dirVec);
+        else tan.normalize();
+
+        const n = nrms[i];
+        let side = B.Vector3.Cross(n, tan);
+        if (side.lengthSquared() < 1e-8) side = new B.Vector3(1, 0, 0);
+        else side.normalize();
+
+        // Taper lateral oscillation smoothly near tail and slightly at head
+        const env = Math.sin(t * Math.PI * 0.92 + 0.08);
+        const wave = Math.sin(t * Math.PI * 4.5 - s.slitherPhase) * s.slitherAmp * env;
+        const lift = s.hintLift * (0.35 + 0.65 * Math.sin(t * Math.PI));
+
+        displaced[i] = pts[i]
+          .add(side.scale(wave))
+          .add(n.scale(lift));
+      }
+      return { pts: displaced, nrms };
+    }
+
+    return { pts, nrms };
+  }
+
+  // Updates the snake's tube geometry and sculpted head orientation in-place (zero allocation churn)
+  function updateSnakeMesh(s) {
+    const { pts, nrms } = sampleSnakeBody(s);
+    const sc = s.exitScale;
+
+    B.MeshBuilder.CreateTube(null, {
+      path: pts,
+      radiusFunction: (i, dist) => s.baseRadFn(i, dist) * sc,
+      tessellation: 10,
+      instance: s.tube
+    });
+
+    const headPos = pts[pts.length - 1];
+    const neckPos = pts[Math.max(0, pts.length - 3)];
+    const headNrm = nrms[nrms.length - 1];
+
+    const forward = headPos.subtract(neckPos);
+    if (forward.lengthSquared() < 1e-7) forward.copyFrom(s.dirVec);
+    else forward.normalize();
+
+    let right = B.Vector3.Cross(headNrm, forward);
+    if (right.lengthSquared() < 1e-7) right = B.Axis.X.clone();
+    else right.normalize();
+    const orthoUp = B.Vector3.Cross(forward, right).normalize();
+
+    s.headRoot.position.copyFrom(headPos);
+    s.headRoot.rotationQuaternion = B.Quaternion.RotationQuaternionFromAxis(right, orthoUp, forward);
+    s.headRoot.scaling.set(sc, sc, sc);
+  }
+
+  // Constructs a complete 3D serpent (multi-face rounded spline, tapered scaled body, sculpted head, eyes & forked tongue)
+  function buildSnakeVisual(s) {
+    const root = new B.TransformNode(`snakeRoot_${s.id}`, scene);
+    root.parent = cube;
+
+    const pal = SNAKE_PALETTES[s.skin % SNAKE_PALETTES.length];
+    const nrmVec = vec3(s.nrm);
+    const dirVec = vec3(s.dir);
+
+    // 1. Build smooth control points along the snake's multi-face cell path
+    const rawPos = [];
+    const rawNrm = [];
+
+    for (let i = 0; i < s.path.length; i++) {
+      const c = s.path[i];
+      const curr = cellToSurfacePoint(c, SNAKE_ELEV);
+
+      if (i > 0) {
+        const prevC = s.path[i - 1];
+        const [a0, s0] = getCellFace(prevC);
+        const [a1, s1] = getCellFace(c);
+
+        if (a0 !== a1 || s0 !== s1) {
+          // Wrapping across a rounded marble cube edge: insert smooth beveled arc waypoints
+          const prev = cellToSurfacePoint(prevC, SNAKE_ELEV);
+          const nPush = prev.nrm.add(curr.nrm).scale(0.28);
+          for (let k = 1; k <= 4; k++) {
+            const frac = k / 5;
+            const mid = B.Vector3.Lerp(prev.pos, curr.pos, frac).add(nPush);
+            const proj = projectToRoundedSurface(mid, SNAKE_ELEV);
+            rawPos.push(proj.pos);
+            rawNrm.push(proj.nrm);
+          }
+        }
+      }
+
+      rawPos.push(curr.pos);
+      rawNrm.push(curr.nrm);
+    }
+
+    // 2. Soften sharp 90-degree same-face bends into organic serpentine curves
+    const polyPos = [rawPos[0].clone()];
+    const polyNrm = [rawNrm[0].clone()];
+
+    for (let i = 1; i < rawPos.length - 1; i++) {
+      const pPrev = rawPos[i - 1];
+      const pCurr = rawPos[i];
+      const pNext = rawPos[i + 1];
+      const v1 = pCurr.subtract(pPrev);
+      const v2 = pNext.subtract(pCurr);
+      const len1 = v1.length();
+      const len2 = v2.length();
+      const sameFace = B.Vector3.Dot(rawNrm[i - 1], rawNrm[i + 1]) > 0.99;
+
+      if (sameFace && len1 > 0.05 && len2 > 0.05 && Math.abs(B.Vector3.Dot(v1.normalize(), v2.normalize())) < 0.7) {
+        const qA = B.Vector3.Lerp(pCurr, pPrev, 0.24);
+        const qB = B.Vector3.Lerp(pCurr, pNext, 0.24);
+        for (const t of [0, 0.5, 1]) {
+          const it = 1 - t;
+          const pt = qA.scale(it * it).add(pCurr.scale(2 * it * t)).add(qB.scale(t * t));
+          polyPos.push(pt);
+          polyNrm.push(rawNrm[i].clone());
+        }
+      } else {
+        polyPos.push(pCurr.clone());
+        polyNrm.push(rawNrm[i].clone());
+      }
+    }
+
+    polyPos.push(rawPos[rawPos.length - 1].clone());
+    polyNrm.push(rawNrm[rawNrm.length - 1].clone());
+
+    // Compute resting body length Lb
+    let Lb = 0;
+    for (let i = 1; i < polyPos.length; i++) {
+      Lb += B.Vector3.Distance(polyPos[i - 1], polyPos[i]);
+    }
+
+    // 3. Extend polyline straight past the head off its face edge for smooth exit slithering
+    const headCell = s.path[s.path.length - 1];
+    const headPt = polyPos[polyPos.length - 1];
+    const exitAx = s.dir.findIndex(v => v !== 0);
+    const exitSg = s.dir[exitAx];
+    const headCoordOnExit = (headCell[exitAx] / GRID_N) * GRID_HALF;
+    const distToCubeRim = Math.max(0.18, CUBE_HALF - exitSg * headCoordOnExit);
+    const totalExitExt = distToCubeRim + Lb + 0.55;
+    const extSteps = Math.max(8, Math.ceil(totalExitExt / 0.14));
+
+    for (let k = 1; k <= extSteps; k++) {
+      const d = (k / extSteps) * totalExitExt;
+      polyPos.push(headPt.add(dirVec.scale(d)));
+      polyNrm.push(nrmVec.clone());
+    }
+
+    // Precompute cumulative arc lengths along full polyline
+    const cum = [0];
+    for (let i = 1; i < polyPos.length; i++) {
+      cum.push(cum[i - 1] + B.Vector3.Distance(polyPos[i - 1], polyPos[i]));
+    }
+
+    // Sample density scaled smoothly to serpent length (handles both small 3-cell and huge 15-cell snakes)
+    const M = clampVal(Math.round(s.path.length * 4.5 + 8), 18, 66);
+    const maxR = 0.044;
+    const baseRadFn = (i) => {
+      const t = i / (M - 1);
+      if (t < 0.22) {
+        const u = t / 0.22;
+        return maxR * (0.20 + 0.80 * Math.pow(u, 0.72));
+      }
+      if (t > 0.88) {
+        const u = (t - 0.88) / 0.12;
+        return maxR * (1.0 - 0.18 * u);
+      }
+      return maxR * (0.96 + 0.07 * Math.sin(t * Math.PI));
+    };
+
+    Object.assign(s, {
+      root,
+      pal,
+      nrmVec,
+      dirVec,
+      polyPos,
+      polyNrm,
+      cum,
+      Lb,
+      M,
+      baseRadFn,
+      distToRim: distToCubeRim,
+      exitDist: distToCubeRim + Lb + 0.42,
+      prog: 0,
+      exitProgress: 0,
+      exitDuration: 0.65 + (distToCubeRim + Lb) * 0.22,
+      slitherPhase: s.id * 1.37,
+      slitherAmp: 0,
+      hintLift: 0,
+      hintT: 0,
+      exitScale: 1,
+      recoilT: 0,
+      tongueTimer: 1.5 + (s.id * 0.93) % 4.5
+    });
+
+    // Updatable tapered tube mesh
+    const { pts: initPts } = sampleSnakeBody(s);
+    const tube = B.MeshBuilder.CreateTube(`tube_${s.id}`, {
+      path: initPts,
+      radiusFunction: baseRadFn,
+      tessellation: 10,
+      cap: B.Mesh.CAP_ALL,
+      updatable: true
+    }, scene);
+    tube.material = snakeMats[s.skin % snakeMats.length];
+    tube.parent = root;
+    tube.metadata = { snakeId: s.id };
+
+    // Sculpted Serpent Head Hierarchy
+    const headRoot = new B.TransformNode(`headRoot_${s.id}`, scene);
+    headRoot.parent = root;
+
+    const headR = maxR * 1.24;
+    const cranium = B.MeshBuilder.CreateSphere(`cranium_${s.id}`, { diameter: headR * 2, segments: 12 }, scene);
+    cranium.scaling = new B.Vector3(1.18, 0.78, 1.50);
+    cranium.position.y = headR * 0.08;
+    cranium.material = headMats[s.skin % headMats.length];
+    cranium.parent = headRoot;
+    cranium.metadata = { snakeId: s.id };
+
+    const snout = B.MeshBuilder.CreateSphere(`snout_${s.id}`, { diameter: headR * 1.32, segments: 10 }, scene);
+    snout.scaling = new B.Vector3(0.95, 0.68, 1.25);
+    snout.position = new B.Vector3(0, headR * 0.02, headR * 1.05);
+    snout.material = headMats[s.skin % headMats.length];
+    snout.parent = headRoot;
+    snout.metadata = { snakeId: s.id };
+
+    // Glossy Golden Eyes + Pupils
+    const eyeSize = headR * 0.42;
+    const eyeL = B.MeshBuilder.CreateSphere(`eyeL_${s.id}`, { diameter: eyeSize, segments: 8 }, scene);
+    const eyeR = B.MeshBuilder.CreateSphere(`eyeR_${s.id}`, { diameter: eyeSize, segments: 8 }, scene);
+    eyeL.material = eyeR.material = eyeMats[s.skin % eyeMats.length];
+    eyeL.parent = eyeR.parent = cranium;
+    eyeL.position = new B.Vector3(-headR * 0.56, headR * 0.42, headR * 0.36);
+    eyeR.position = new B.Vector3(headR * 0.56, headR * 0.42, headR * 0.36);
+    eyeL.metadata = eyeR.metadata = { snakeId: s.id };
+
+    const pupilSize = eyeSize * 0.54;
+    const pupilL = B.MeshBuilder.CreateSphere(`pupL_${s.id}`, { diameter: pupilSize, segments: 6 }, scene);
+    const pupilR = B.MeshBuilder.CreateSphere(`pupR_${s.id}`, { diameter: pupilSize, segments: 6 }, scene);
+    pupilL.material = pupilR.material = pupilMat;
+    pupilL.parent = eyeL;
+    pupilR.parent = eyeR;
+    pupilL.position = new B.Vector3(-eyeSize * 0.14, eyeSize * 0.10, eyeSize * 0.34);
+    pupilR.position = new B.Vector3(eyeSize * 0.14, eyeSize * 0.10, eyeSize * 0.34);
+    pupilL.isPickable = pupilR.isPickable = false;
+
+    // Animated Crimson Forked Tongue
+    const tongueRoot = new B.TransformNode(`tongue_${s.id}`, scene);
+    tongueRoot.parent = headRoot;
+    tongueRoot.position = new B.Vector3(0, -headR * 0.08, headR * 1.55);
+    tongueRoot.scaling.z = 0.01;
+
+    const stem = B.MeshBuilder.CreateBox(`tStem_${s.id}`, { width: 0.008, height: 0.004, depth: 0.048 }, scene);
+    stem.position.z = 0.024;
+    stem.material = tongueMat;
+    stem.parent = tongueRoot;
+    stem.isPickable = false;
+
+    const prongL = B.MeshBuilder.CreateBox(`tProngL_${s.id}`, { width: 0.006, height: 0.0035, depth: 0.024 }, scene);
+    prongL.position = new B.Vector3(-0.008, 0, 0.056);
+    prongL.rotation.y = -0.48;
+    prongL.material = tongueMat;
+    prongL.parent = tongueRoot;
+    prongL.isPickable = false;
+
+    const prongR = B.MeshBuilder.CreateBox(`tProngR_${s.id}`, { width: 0.006, height: 0.0035, depth: 0.024 }, scene);
+    prongR.position = new B.Vector3(0.008, 0, 0.056);
+    prongR.rotation.y = 0.48;
+    prongR.material = tongueMat;
+    prongR.parent = tongueRoot;
+    prongR.isPickable = false;
+
+    Object.assign(s, {
+      tube,
+      headRoot,
+      cranium,
+      snout,
+      tongueRoot,
+      meshes: [tube, cranium, snout]
+    });
+
+    updateSnakeMesh(s);
+  }
+
+  /* =========================================================
+     DEPENDENCY CHECK, EFFECTS & LEVEL MANAGEMENT
+     ========================================================= */
+  const getBlockers = s => [...new Set(s.traj.map(k => occMap.get(k)).filter(id => id !== undefined && id !== s.id))];
+
+  /* =========================================================
+     INTERACTIVE LEVEL 1 GUIDE CONTROLLER
+     Walks players through:
+       1. Free Path (tap an unobstructed serpent)
+       2. Blocked Condition (try a blocked serpent -> clear its blocker)
+       3. Chain Unlock (release the newly freed serpent)
+       4. Rotate the Marble Monolith (3D cube rotation gesture)
+       5. Multi-Face Serpent (wrapping around rounded edges + Hint tip)
+     ========================================================= */
+  const Guide = {
+    active: false,
+    step: 0,
+    targetId: null,
+    blockedId: null,
+    blockerId: null,
+    dragAccum: 0,
+    wiggleTimer: 0,
+
+    resetUI() {
+      $('guideCard').classList.remove('visible');
+      $('guideBeacon').classList.remove('visible', 'blocked', 'gold');
+      $('guideDragCue').classList.remove('visible');
+    },
+
+    stop(markDone = false) {
+      this.active = false;
+      this.step = 0;
+      this.targetId = null;
+      this.blockedId = null;
+      this.blockerId = null;
+      this.dragAccum = 0;
+      this.resetUI();
+      if (markDone) {
+        Save.data.tutorialDone = true;
+        Save.put();
+      }
+    },
+
+    setVisible(show) {
+      if (!this.active) return;
+      $('guideCard').classList.toggle('visible', show);
+      if (!show) {
+        $('guideBeacon').classList.remove('visible');
+        $('guideDragCue').classList.remove('visible');
+      } else if (this.step === 4) {
+        $('guideDragCue').classList.add('visible');
+      }
+    },
+
+    start() {
+      this.active = true;
+      this.dragAccum = 0;
+      this.blockedId = null;
+      this.blockerId = null;
+      this.enterStep1();
+    },
+
+    getSnake(id) {
+      return (id !== null && snakes[id] && !snakes[id].removed) ? snakes[id] : null;
+    },
+
+    findBlockedPair(excludeIds = new Set()) {
+      for (const s of snakes) {
+        if (s.removed || excludeIds.has(s.id)) continue;
+        const bl = getBlockers(s);
+        if (bl.length === 1) {
+          const b = snakes[bl[0]];
+          if (b && !b.removed && !excludeIds.has(b.id) && getBlockers(b).length === 0) {
+            return { blocked: s, blocker: b };
+          }
+        }
+      }
+      for (const s of snakes) {
+        if (s.removed || excludeIds.has(s.id)) continue;
+        const bl = getBlockers(s);
+        const freeBlocker = bl.map(id => snakes[id]).find(b => b && !b.removed && getBlockers(b).length === 0);
+        if (freeBlocker) return { blocked: s, blocker: freeBlocker };
+      }
+      return null;
+    },
+
+    updateCard(stepIndex, title, desc, showFocus = true, beaconStyle = 'emerald', beaconText = 'Tap') {
+      $('guideStepPill').textContent = `Guide · ${stepIndex} / 5`;
+      $('guideTitle').textContent = title;
+      $('guideDesc').textContent = desc;
+      $('btnGuideFocus').style.display = showFocus ? 'inline-flex' : 'none';
+      $('guideCard').classList.add('visible');
+
+      const dots = $('guideDots').children;
+      for (let i = 0; i < dots.length; i++) {
+        dots[i].classList.remove('done', 'active');
+        if (i + 1 < stepIndex) dots[i].classList.add('done');
+        else if (i + 1 === stepIndex) dots[i].classList.add('active');
+      }
+
+      const beacon = $('guideBeacon');
+      beacon.classList.remove('blocked', 'gold');
+      if (beaconStyle === 'blocked') beacon.classList.add('blocked');
+      else if (beaconStyle === 'gold') beacon.classList.add('gold');
+      $('guideBeaconLabel').textContent = beaconText;
+
+      $('guideDragCue').classList.toggle('visible', this.step === 4);
+      if (this.step === 4) beacon.classList.remove('visible');
+    },
+
+    focusTarget() {
+      const t = this.getSnake(this.targetId);
+      if (t) {
+        goalNormal = t.nrmVec.clone();
+        this.nudgeSnake(t);
+      }
+    },
+
+    nudgeSnake(s) {
+      if (!s || s.removed || movingSnakes.has(s)) return;
+      s.hintT = 0.001;
+      hintingSnakes.add(s);
+    },
+
+    enterStep1() {
+      this.step = 1;
+      const reservedPair = this.findBlockedPair();
+      const reservedIds = new Set();
+      if (reservedPair) {
+        reservedIds.add(reservedPair.blocked.id);
+        reservedIds.add(reservedPair.blocker.id);
+      }
+
+      const freeSnakes = snakes.filter(s => !s.removed && getBlockers(s).length === 0);
+      const chosen =
+        freeSnakes.find(s => !reservedIds.has(s.id) && !s.spansMultipleFaces) ||
+        freeSnakes.find(s => !reservedIds.has(s.id)) ||
+        freeSnakes[0];
+
+      if (!chosen) return this.stop(true);
+      this.targetId = chosen.id;
+      this.updateCard(
+        1,
+        'Free Path — Tap to Release',
+        'The marble lane ahead of this serpent’s head is completely open. Tap it to send it gliding off the face!',
+        true,
+        'emerald',
+        'Tap Free'
+      );
+      this.focusTarget();
+    },
+
+    enterStep2() {
+      const pair = this.findBlockedPair();
+      if (!pair) return this.enterStep4();
+      this.step = 2;
+      this.blockedId = pair.blocked.id;
+      this.blockerId = pair.blocker.id;
+      this.targetId = pair.blocked.id;
+
+      this.updateCard(
+        2,
+        'Blocked Condition',
+        'Another serpent lies right across this one’s exit lane. Tap the marked serpent to see what happens when blocked!',
+        true,
+        'blocked',
+        'Try Tap'
+      );
+      this.focusTarget();
+    },
+
+    enterStep2B() {
+      const blocker = this.getSnake(this.blockerId);
+      if (!blocker || getBlockers(blocker).length > 0) return this.enterStep3();
+      this.step = 2.5;
+      this.targetId = blocker.id;
+
+      this.updateCard(
+        2,
+        'Clear the Blocker First',
+        'It recoiled in crimson! Now tap the blocking serpent to clear the marble lane.',
+        true,
+        'emerald',
+        'Clear Way'
+      );
+      this.focusTarget();
+    },
+
+    enterStep3() {
+      const freed = this.getSnake(this.blockedId);
+      if (!freed) return this.enterStep4();
+      if (getBlockers(freed).length > 0) {
+        const nextBlocker = getBlockers(freed).map(id => snakes[id]).find(b => b && !b.removed && getBlockers(b).length === 0);
+        if (nextBlocker) {
+          this.blockerId = nextBlocker.id;
+          return this.enterStep2B();
+        }
+        return this.enterStep4();
+      }
+
+      this.step = 3;
+      this.targetId = freed.id;
+      this.updateCard(
+        3,
+        'Path Unlocked!',
+        'With the blocker gone, the trapped serpent is now free! Tap it to release it.',
+        true,
+        'emerald',
+        'Now Free!'
+      );
+      this.focusTarget();
+    },
+
+    enterStep4() {
+      if (snakes.every(s => s.removed)) return this.stop(true);
+      this.step = 4;
+      this.targetId = null;
+      this.dragAccum = 0;
+      goalNormal = null;
+      this.updateCard(
+        4,
+        'Rotate the Marble Monolith',
+        'Drag across the screen to spin the rounded cube in 3D and inspect serpents on other faces. Pinch or scroll to zoom.',
+        false
+      );
+    },
+
+    enterStep5() {
+      const remaining = snakes.filter(s => !s.removed);
+      if (!remaining.length) return this.stop(true);
+
+      const freeSnakes = remaining.filter(s => getBlockers(s).length === 0);
+      const multiFree = freeSnakes.find(s => s.spansMultipleFaces);
+      const chosen = multiFree || freeSnakes[0];
+      if (!chosen) return this.stop(true);
+
+      this.step = 5;
+      this.targetId = chosen.id;
+
+      if (chosen.spansMultipleFaces) {
+        this.updateCard(
+          5,
+          'Multi-Face Serpents & Hints',
+          'Long serpents wrap over rounded edges across multiple faces! Tap this one to release it — and tap 💡 Hint anytime you’re stuck.',
+          true,
+          'gold',
+          'Multi-Face'
+        );
+      } else {
+        this.updateCard(
+          5,
+          'Explore & Use Hints',
+          'You’ve mastered the basics! Tap this serpent to clear it — and remember 💡 Hint in the header animates a free snake anytime.',
+          true,
+          'gold',
+          'Tap Here'
+        );
+      }
+      this.focusTarget();
+    },
+
+    onSnakeTap(s, wasBlocked) {
+      if (!this.active) return;
+
+      if (this.step === 1 && !wasBlocked) {
+        this.enterStep2();
+        return;
+      }
+
+      if (this.step === 2) {
+        if (wasBlocked && s.id === this.blockedId) {
+          this.enterStep2B();
+        } else if (!wasBlocked && s.id === this.blockerId) {
+          this.enterStep3();
+        } else if (!wasBlocked) {
+          const blk = this.getSnake(this.blockedId);
+          if (blk && getBlockers(blk).length === 0) this.enterStep3();
+          else if (!blk) this.enterStep2();
+        }
+        return;
+      }
+
+      if (this.step === 2.5 && !wasBlocked) {
+        if (s.id === this.blockerId) {
+          this.enterStep3();
+        } else {
+          const blk = this.getSnake(this.blockedId);
+          if (blk && getBlockers(blk).length === 0) this.enterStep3();
+        }
+        return;
+      }
+
+      if (this.step === 3 && !wasBlocked) {
+        if (s.id === this.blockedId || !this.getSnake(this.blockedId)) {
+          this.enterStep4();
+        }
+        return;
+      }
+
+      if (this.step === 5 && !wasBlocked) {
+        this.stop(true);
+        if (!snakes.every(item => item.removed)) {
+          showToast('Guide complete! Clear the remaining serpents.', 2200);
+        }
+      }
+    },
+
+    onRotateDrag(dist) {
+      if (!this.active || this.step !== 4) return;
+      this.dragAccum += dist;
+      if (this.dragAccum >= 115) {
+        sfxHint();
+        this.enterStep5();
+      }
+    },
+
+    updateVisuals(dt) {
+      if (!this.active || paused || onStartScreen) return;
+      if (this.step === 4) return;
+
+      const t = this.getSnake(this.targetId);
+      const beacon = $('guideBeacon');
+      if (!t || !t.headRoot) {
+        beacon.classList.remove('visible');
+        return;
+      }
+
+      this.wiggleTimer += dt;
+      if (this.wiggleTimer > 3.0 && this.step !== 2 && !hintingSnakes.has(t)) {
+        this.wiggleTimer = 0;
+        this.nudgeSnake(t);
+      }
+
+      const worldN = B.Vector3.TransformNormal(t.nrmVec, cube.getWorldMatrix()).normalize();
+      if (worldN.z > -0.12) {
+        beacon.classList.remove('visible');
+        return;
+      }
+
+      const headWorld = t.headRoot.getAbsolutePosition();
+      const vp = cam.viewport.toGlobal(canvas.clientWidth, canvas.clientHeight);
+      const projected = B.Vector3.Project(headWorld, B.Matrix.Identity(), scene.getTransformMatrix(), vp);
+
+      if (projected.z >= 0 && projected.z <= 1) {
+        beacon.style.transform = `translate3d(${projected.x.toFixed(1)}px, ${projected.y.toFixed(1)}px, 0)`;
+        beacon.classList.add('visible');
+      } else {
+        beacon.classList.remove('visible');
+      }
+    }
+  };
+
+  window.focusGuideTarget = function () {
+    sfxClick();
+    Guide.focusTarget();
+  };
+
+  window.skipGuide = function () {
+    sfxClick();
+    Guide.stop(true);
+    showToast('Guide skipped — tap any clear serpent!', 1600);
+  };
+
+  function flashSnakes(list, color, ms) {
+    list.forEach(s => s.meshes.forEach(m => hl.addMesh(m, color)));
+    const sid = sessionId;
+    setTimeout(() => {
+      if (sid !== sessionId) return;
+      list.forEach(s => {
+        if (!s.removed) s.meshes.forEach(m => hl.removeMesh(m));
+      });
+    }, ms);
+  }
+
+  function spawnEscapeSparkles(s) {
+    const ps = new B.ParticleSystem(`ps_${s.id}`, 60, scene);
+    const col = B.Color4.FromHexString(s.pal.glow + 'ff');
+    ps.particleTexture = sparkleTex;
+    ps.emitter = s.headRoot;
+    ps.minEmitBox = new B.Vector3(-0.02, -0.02, -0.02);
+    ps.maxEmitBox = new B.Vector3(0.02, 0.02, 0.02);
+    ps.color1 = col;
+    ps.color2 = new B.Color4(1, 0.96, 0.85, 1);
+    ps.colorDead = new B.Color4(1, 1, 1, 0);
+    ps.minSize = 0.035;
+    ps.maxSize = 0.105;
+    ps.minLifeTime = 0.25;
+    ps.maxLifeTime = 0.58;
+    ps.emitRate = 110;
+    ps.blendMode = B.ParticleSystem.BLENDMODE_ONEONE;
+    ps.direction1 = new B.Vector3(-0.5, -0.5, -0.5);
+    ps.direction2 = new B.Vector3(0.5, 0.5, 0.5);
+    ps.minEmitPower = 0.12;
+    ps.maxEmitPower = 0.45;
+    ps.start();
+    activeParticles.add(ps);
+
+    setTimeout(() => ps.stop(), Math.round(s.exitDuration * 750));
+    setTimeout(() => {
+      if (activeParticles.delete(ps)) ps.dispose();
+    }, 1800);
+  }
+
+  function clearCurrentLevelMeshes() {
+    sessionId++;
+    snakes.forEach(s => {
+      if (s.meshes) s.meshes.forEach(m => hl.removeMesh(m));
+      if (s.root) s.root.dispose();
+    });
+    activeParticles.forEach(ps => ps.dispose());
+    activeParticles.clear();
+    movingSnakes.clear();
+    recoilingSnakes.clear();
+    hintingSnakes.clear();
+    snakes = [];
+    occMap.clear();
+  }
+
+  function persistActiveRun() {
+    if (!playing || onStartScreen || !snakes.length) return;
+    const removedIds = snakes.filter(s => s.removed).map(s => s.id);
+    if (removedIds.length >= snakes.length) return;
+    Save.saveActiveRun({
+      level: currentLevel,
+      removedIds,
+      elapsedMs,
+      mistakes,
+      hintsUsed
+    });
+  }
+
+  function handleSnakeTap(s) {
+    if (!playing || paused || onStartScreen || !s || s.removed) return;
+
+    const blockers = getBlockers(s);
+    if (blockers.length === 0) {
+      if (hintingSnakes.has(s)) {
+        hintingSnakes.delete(s);
+        s.hintT = 0;
+        s.hintLift = 0;
+        s.exitScale = 1;
+      }
+      s.removed = true;
+      s.path.forEach(p => occMap.delete(cellKey(p)));
+      s.exitProgress = 0;
+      s.slitherAmp = 0.001;
+      movingSnakes.add(s);
+      recoilingSnakes.delete(s);
+      sfxSlither();
+      spawnEscapeSparkles(s);
+      s.meshes.forEach(m => hl.addMesh(m, B.Color3.FromHexString(s.pal.glow)));
+      updateHud();
+
+      const sid = sessionId;
+      if (snakes.every(item => item.removed)) {
+        Guide.stop(true);
+        playing = false;
+        Save.clearActiveRun();
+        setTimeout(() => {
+          if (sid === sessionId) showWinModal();
+        }, 950);
+      } else {
+        Guide.onSnakeTap(s, false);
+        persistActiveRun();
+      }
+    } else {
+      const isTutorialBlockedDemo = Guide.active && Guide.step === 2 && s.id === Guide.blockedId;
+      if (!isTutorialBlockedDemo) mistakes++;
+      s.recoilT = 0.001;
+      recoilingSnakes.add(s);
+      sfxBlocked();
+      const highlightList = [s, ...blockers.map(id => snakes[id]).filter(Boolean)];
+      flashSnakes(highlightList, new B.Color3(0.96, 0.22, 0.34), 620);
+      Guide.onSnakeTap(s, true);
+      persistActiveRun();
+    }
+  }
+
+  // On Hint click: turn smoothly to a free snake's face and play an eager wiggle-and-peek animation (no highlight)
+  window.triggerHint = function () {
+    if (!playing || paused || onStartScreen) return;
+    const freeSnake = snakes.find(s => !s.removed && getBlockers(s).length === 0);
+    if (!freeSnake) return;
+    hintsUsed++;
+    goalNormal = freeSnake.nrmVec.clone();
+    freeSnake.hintT = 0.001;
+    hintingSnakes.add(freeSnake);
+    sfxHint();
+    persistActiveRun();
+    showToast('Watch the eager serpent!', 1700);
+  };
+
+  /* =========================================================
+     CAMERA, ROTATION & POINTER / TOUCH INTERACTION
+     ========================================================= */
+  function zoomCamera(factor) {
+    cam.radius = clampVal(cam.radius * factor, 3.4, 9.2);
+  }
+
+  function resetCubeOrientation() {
+    cube.rotationQuaternion = B.Quaternion.RotationYawPitchRoll(0.56, 0.44, 0);
+    cam.radius = getIdealRadius();
+    rotVelX = 0;
+    rotVelY = 0;
+    goalNormal = null;
+  }
+
+  function rotateCube(dx, dy) {
+    cube.rotate(B.Axis.Y, -dx * 0.0072, B.Space.WORLD);
+    cube.rotate(B.Axis.X, -dy * 0.0072, B.Space.WORLD);
+  }
+
+  const activePointers = new Map();
+  let pointerDownInfo = null;
+  let lastPinchDist = 0;
+
+  const getPinchDist = () => {
+    const pts = [...activePointers.values()];
+    return Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]);
+  };
+
+  canvas.addEventListener('pointerdown', e => {
+    if (onStartScreen || paused) return;
+    ensureAudio();
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* Ignore */ }
+    activePointers.set(e.pointerId, [e.clientX, e.clientY]);
+    pointerDownInfo = { time: performance.now(), moved: 0 };
+    rotVelX = 0;
+    rotVelY = 0;
+    goalNormal = null;
+    lastPinchDist = activePointers.size === 2 ? getPinchDist() : 0;
+  });
+
+  canvas.addEventListener('pointermove', e => {
+    const prev = activePointers.get(e.pointerId);
+    if (!prev) return;
+    const dx = e.clientX - prev[0];
+    const dy = e.clientY - prev[1];
+    activePointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pointerDownInfo) pointerDownInfo.moved += Math.abs(dx) + Math.abs(dy);
+
+    if (activePointers.size === 2) {
+      const dist = getPinchDist();
+      if (lastPinchDist > 0) zoomCamera(lastPinchDist / dist);
+      lastPinchDist = dist;
+      if (pointerDownInfo) pointerDownInfo.moved = 999;
+    } else if (!onStartScreen && !paused) {
+      rotateCube(dx, dy);
+      rotVelX = dx;
+      rotVelY = dy;
+      Guide.onRotateDrag(Math.hypot(dx, dy));
+    }
+  });
+
+  function handlePointerEnd(e) {
+    activePointers.delete(e.pointerId);
+    lastPinchDist = 0;
+    if (activePointers.size === 0 && pointerDownInfo) {
+      if (e.type === 'pointerup' && pointerDownInfo.moved < 11 && performance.now() - pointerDownInfo.time < 420) {
+        const rect = canvas.getBoundingClientRect();
+        const pick = scene.pick(
+          e.clientX - rect.left,
+          e.clientY - rect.top,
+          m => m === cube || (m.metadata && m.metadata.snakeId !== undefined)
+        );
+        if (pick && pick.hit && pick.pickedMesh && pick.pickedMesh.metadata && pick.pickedMesh.metadata.snakeId !== undefined) {
+          handleSnakeTap(snakes[pick.pickedMesh.metadata.snakeId]);
+        }
+      }
+      pointerDownInfo = null;
+    }
+  }
+
+  canvas.addEventListener('pointerup', handlePointerEnd);
+  canvas.addEventListener('pointercancel', handlePointerEnd);
+  canvas.addEventListener('wheel', e => {
+    if (onStartScreen || paused) return;
+    e.preventDefault();
+    zoomCamera(1 + e.deltaY * 0.001);
+  }, { passive: false });
+
+  /* =========================================================
+     HUD & MODAL SCREENS (PAUSE/RESUME, 100 LEVELS, HOW-TO, WIN)
+     ========================================================= */
+  function formatTime(ms) {
+    const totalSec = Math.floor(ms / 1000);
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  function updateHud() {
+    const total = snakes.length;
+    const left = snakes.reduce((acc, s) => acc + (s.removed ? 0 : 1), 0);
+    $('hudLevel').textContent = String(currentLevel);
+    $('hudLeft').textContent = String(left);
+    $('hudTotal').textContent = `/${total}`;
+    $('hudTimer').textContent = formatTime(elapsedMs);
+    const pct = total > 0 ? ((total - left) / total) * 100 : 0;
+    $('hudProgress').style.width = `${pct.toFixed(1)}%`;
+  }
+
+  function loadLevel(L, isBackgroundPreview = false, restoreRun = null, forceGuide = false) {
+    Guide.stop(false);
+    clearCurrentLevelMeshes();
+    currentLevel = clampVal(L, 1, TOTAL_LEVELS);
+    const built = generateLevel(currentLevel);
+    currentLevelName = built.cfg.name;
+    snakes = built.snakes;
+
+    occMap = new Map();
+    snakes.forEach(s => s.path.forEach(p => occMap.set(cellKey(p), s.id)));
+    snakes.forEach(buildSnakeVisual);
+
+    mistakes = 0;
+    hintsUsed = 0;
+    elapsedMs = 0;
+    comboIdx = 0;
+    paused = false;
+
+    if (restoreRun && restoreRun.level === currentLevel && Array.isArray(restoreRun.removedIds)) {
+      const remSet = new Set(restoreRun.removedIds);
+      snakes.forEach(s => {
+        if (remSet.has(s.id)) {
+          s.removed = true;
+          s.path.forEach(p => occMap.delete(cellKey(p)));
+          s.root.setEnabled(false);
+        }
+      });
+      elapsedMs = Number(restoreRun.elapsedMs) || 0;
+      mistakes = Number(restoreRun.mistakes) || 0;
+      hintsUsed = Number(restoreRun.hintsUsed) || 0;
+    }
+
+    if (!isBackgroundPreview) {
+      onStartScreen = false;
+      playing = true;
+      $('startScreen').classList.remove('active');
+      closeModal();
+      $('hud').classList.add('visible');
+      resetCubeOrientation();
+      updateHud();
+      persistActiveRun();
+
+      const isFreshLevel1 = currentLevel === 1 && (!restoreRun || !(restoreRun.removedIds && restoreRun.removedIds.length));
+      if (isFreshLevel1 && (forceGuide || !Save.data.tutorialDone)) {
+        Guide.start();
+      } else {
+        showToast(
+          restoreRun ? `Resumed Level ${currentLevel} · ${currentLevelName}` : `Level ${currentLevel} · ${currentLevelName}`,
+          2000
+        );
+      }
+    } else {
+      resetCubeOrientation();
+      cam.radius = getIdealRadius() * 1.05;
+    }
+  }
+
+  // Start Screen Play / Resume Button
+  window.playFromStart = function () {
+    sfxClick();
+    const savedRun = Save.data.activeRun;
+    if (savedRun && savedRun.level >= 1 && savedRun.level <= TOTAL_LEVELS) {
+      loadLevel(savedRun.level, false, savedRun);
+    } else {
+      const targetLvl = Math.min(TOTAL_LEVELS, Save.data.maxUnlocked || 1);
+      loadLevel(targetLvl, false, null);
+    }
+  };
+
+  // Start Screen Restart Button (shown when a saved in-progress run exists)
+  window.restartFromStart = function () {
+    sfxClick();
+    const savedRun = Save.data.activeRun;
+    const targetLvl = savedRun ? savedRun.level : Math.min(TOTAL_LEVELS, Save.data.maxUnlocked || 1);
+    Save.clearActiveRun();
+    loadLevel(targetLvl, false, null, targetLvl === 1);
+  };
+
+  function showModal(html) {
+    const el = $('modalOverlay');
+    el.innerHTML = html;
+    el.classList.add('active');
+  }
+
+  function closeModal() {
+    $('modalOverlay').classList.remove('active');
+  }
+
+  // Illustrated How to Play Screen
+  window.openHowToPlay = function (fromStart = false) {
+    sfxClick();
+    if (!fromStart) {
+      paused = true;
+      Guide.setVisible(false);
+    }
+
+    const actionsHtml = fromStart
+      ? `<div class="btn-stack">
+           <button class="btn-primary" onclick="startGuidedLevel1()">
+             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+             Play Guided Level 1
+           </button>
+           <button class="btn-secondary" onclick="closeHowToPlay(true)">Back</button>
+         </div>`
+      : `<div class="btn-stack">
+           <button class="btn-primary" onclick="closeHowToPlay(false)">Got It</button>
+           <button class="btn-secondary" onclick="startGuidedLevel1()">Replay Level 1 Guide</button>
+         </div>`;
+
+    showModal(`
+      <div class="modal-card">
+        <div class="modal-kicker">Serpentis Field Manual</div>
+        <h2 class="modal-title">How to Play</h2>
+        <div class="howto-list">
+          <div class="howto-item">
+            <div class="howto-icon emerald">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>
+              </svg>
+            </div>
+            <div class="howto-text">
+              <h3>1. Tap Clear Serpents</h3>
+              <p>Tap any serpent whose straight lane ahead of its head is clear. It will smoothly slither off the 8×8 marble face.</p>
+            </div>
+          </div>
+
+          <div class="howto-item">
+            <div class="howto-icon crimson">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"/><line x1="8" y1="8" x2="16" y2="16"/>
+              </svg>
+            </div>
+            <div class="howto-text">
+              <h3>2. Clear Blockers First</h3>
+              <p>If another serpent crosses a snake’s exit path, it recoils in red and flashes the blocker. Free the blocking serpent first!</p>
+            </div>
+          </div>
+
+          <div class="howto-item">
+            <div class="howto-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 1 1-9-9"/><polyline points="21 3 21 9 15 9"/>
+              </svg>
+            </div>
+            <div class="howto-text">
+              <h3>3. Rotate &amp; Zoom the Monolith</h3>
+              <p>Drag anywhere to spin the white marble cube in 3D and inspect all 6 faces. Pinch or scroll to zoom in closer.</p>
+            </div>
+          </div>
+
+          <div class="howto-item">
+            <div class="howto-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V16a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-1.3A7 7 0 0 0 12 2z"/>
+              </svg>
+            </div>
+            <div class="howto-text">
+              <h3>4. Multi-Face Coils &amp; Hints</h3>
+              <p>Bigger serpents wrap across rounded corners onto multiple faces. Tap the Hint bulb anytime to watch a free serpent wiggle and peek.</p>
+            </div>
+          </div>
+        </div>
+        ${actionsHtml}
+      </div>
+    `);
+  };
+
+  window.closeHowToPlay = function (fromStart = false) {
+    sfxClick();
+    closeModal();
+    if (!fromStart) {
+      paused = false;
+      Guide.setVisible(true);
+    }
+  };
+
+  window.startGuidedLevel1 = function () {
+    sfxClick();
+    Save.clearActiveRun();
+    loadLevel(1, false, null, true);
+  };
+
+  // Pause / Resume Menu (Three buttons: Resume, Restart Level, Levels + subtle How to Play link)
+  window.openPauseMenu = function () {
+    if (onStartScreen) return;
+    sfxClick();
+    paused = true;
+    Guide.setVisible(false);
+    persistActiveRun();
+    const bestScore = Save.data.scores[currentLevel] || 0;
+    showModal(`
+      <div class="modal-card">
+        <div class="modal-kicker">Level ${currentLevel}</div>
+        <h2 class="modal-title">${currentLevelName}</h2>
+        <p class="modal-sub">Paused · ${formatTime(elapsedMs)} · Total Score ${Save.data.totalScore.toLocaleString()}${bestScore ? ` · Best ${bestScore}` : ''}</p>
+        <div class="btn-stack">
+          <button class="btn-primary" onclick="resumeGame()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            Resume
+          </button>
+          <button class="btn-secondary" onclick="restartCurrentLevel()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+            Restart Level
+          </button>
+          <button class="btn-secondary" onclick="openLevelsPanel()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            Levels
+          </button>
+        </div>
+        <button class="text-link-btn" onclick="openHowToPlay(false)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          How to Play
+        </button>
+      </div>
+    `);
+  };
+
+  window.resumeGame = function () {
+    sfxClick();
+    paused = false;
+    closeModal();
+    Guide.setVisible(true);
+  };
+
+  window.restartCurrentLevel = function () {
+    sfxClick();
+    Save.clearActiveRun();
+    loadLevel(currentLevel, false, null, currentLevel === 1);
+  };
+
+  window.openLevelsPanel = function () {
+    sfxClick();
+    paused = true;
+    Guide.setVisible(false);
+    const maxUnl = Save.data.maxUnlocked || 1;
+    let gridHtml = '';
+    for (let i = 1; i <= TOTAL_LEVELS; i++) {
+      const unlocked = i <= maxUnl || Save.data.stars[i - 1] > 0;
+      const st = Save.data.stars[i] || 0;
+      const isCur = i === currentLevel;
+      gridHtml += `
+        <button class="lvl-tile ${isCur ? 'current' : ''}" ${unlocked ? `onclick="selectLevel(${i})"` : 'disabled'}>
+          <span>${i}</span>
+          <span class="lvl-stars">${unlocked ? '★'.repeat(st) + '☆'.repeat(3 - st) : '🔒'}</span>
+        </button>`;
+    }
+
+    showModal(`
+      <div class="modal-card">
+        <div class="modal-kicker">100 Marble Trials · Score ${Save.data.totalScore.toLocaleString()}</div>
+        <h2 class="modal-title">Select Level</h2>
+        <p class="modal-sub">Every face features an 8×8 multi-face serpent labyrinth</p>
+        <div class="levels-grid">${gridHtml}</div>
+        <button class="btn-secondary" onclick="resumeGame()">Close</button>
+      </div>
+    `);
+  };
+
+  window.selectLevel = function (L) {
+    sfxClick();
+    const savedRun = Save.data.activeRun;
+    if (savedRun && savedRun.level === L) {
+      loadLevel(L, false, savedRun);
+    } else {
+      Save.clearActiveRun();
+      loadLevel(L, false, null);
+    }
+  };
+
+  function showWinModal() {
+    const secs = Math.floor(elapsedMs / 1000);
+    const stars = (mistakes === 0 && hintsUsed === 0) ? 3 : (mistakes <= 2 ? 2 : 1);
+
+    const baseScore = snakes.length * 60 + currentLevel * 25;
+    const parSecs = Math.max(25, snakes.length * 4);
+    const timeBonus = Math.max(0, Math.round((parSecs - secs) * 12));
+    const precisionBonus = Math.max(0, 300 - mistakes * 75 - hintsUsed * 100);
+    const levelScore = baseScore + timeBonus + precisionBonus;
+
+    const prevBest = Save.data.scores[currentLevel] || 0;
+    const isNewBest = levelScore > prevBest;
+    Save.data.scores[currentLevel] = Math.max(prevBest, levelScore);
+    Save.data.stars[currentLevel] = Math.max(Save.data.stars[currentLevel] || 0, stars);
+    if (!Save.data.best[currentLevel] || secs < Save.data.best[currentLevel]) {
+      Save.data.best[currentLevel] = secs;
+    }
+    if (currentLevel < TOTAL_LEVELS) {
+      Save.data.maxUnlocked = Math.max(Save.data.maxUnlocked || 1, currentLevel + 1);
+    }
+    Save.clearActiveRun();
+    Save.put();
+    sfxWin();
+
+    const nextBtn = currentLevel < TOTAL_LEVELS
+      ? `<button class="btn-primary" onclick="selectLevel(${currentLevel + 1})">Next Level →</button>`
+      : `<button class="btn-primary" onclick="selectLevel(1)">Play Again from Level 1</button>`;
+
+    showModal(`
+      <div class="modal-card">
+        <div class="modal-kicker">Level ${currentLevel} Complete${isNewBest ? ' · New Best!' : ''}</div>
+        <h2 class="modal-title">${currentLevelName}</h2>
+        <div class="win-stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+        <div class="win-metrics">
+          <div class="metric-box">
+            <div class="metric-val">${levelScore.toLocaleString()}</div>
+            <div class="metric-lbl">Score</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val">${formatTime(elapsedMs)}</div>
+            <div class="metric-lbl">Time</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-val">${Save.data.totalScore.toLocaleString()}</div>
+            <div class="metric-lbl">Total</div>
+          </div>
+        </div>
+        <div class="btn-stack">
+          ${nextBtn}
+          <button class="btn-secondary" onclick="restartCurrentLevel()">Replay Level</button>
+          <button class="btn-secondary" onclick="openLevelsPanel()">Levels</button>
+        </div>
+      </div>
+    `);
+  }
+
+  /* =========================================================
+     MAIN 60FPS RENDER & ANIMATION LOOP
+     ========================================================= */
+  function startLoop() {
+    let lastFrame = performance.now();
+
+    engine.runRenderLoop(() => {
+      const now = performance.now();
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
+      lastFrame = now;
+      globalTime += dt;
+
+      // Update active gameplay timer + HUD
+      if (playing && !paused && !onStartScreen) {
+        elapsedMs += dt * 1000;
+        if (now - lastHudSync > 250) {
+          lastHudSync = now;
+          $('hudTimer').textContent = formatTime(elapsedMs);
+        }
+        if (now - lastAutoSave > 5000) {
+          lastAutoSave = now;
+          persistActiveRun();
+        }
+      }
+
+      // 1. Cube rotation (gentle auto-orbit on start screen, inertial drag & hint turn in-game)
+      if (onStartScreen) {
+        cube.rotate(B.Axis.Y, dt * 0.24, B.Space.WORLD);
+        cube.rotate(B.Axis.X, Math.sin(globalTime * 0.5) * dt * 0.06, B.Space.WORLD);
+      } else if (!paused) {
+        if (activePointers.size === 0 && (Math.abs(rotVelX) > 0.04 || Math.abs(rotVelY) > 0.04)) {
+          rotateCube(rotVelX, rotVelY);
+          rotVelX *= Math.pow(0.06, dt);
+          rotVelY *= Math.pow(0.06, dt);
+        }
+
+        if (goalNormal) {
+          const worldN = B.Vector3.TransformNormal(goalNormal, cube.getWorldMatrix()).normalize();
+          const target = new B.Vector3(0, 0, -1);
+          const dot = clampVal(B.Vector3.Dot(worldN, target), -1, 1);
+          const angle = Math.acos(dot);
+          if (angle < 0.02) {
+            goalNormal = null;
+          } else {
+            let axis = B.Vector3.Cross(worldN, target);
+            if (axis.lengthSquared() < 1e-6) axis = B.Axis.Y.clone();
+            cube.rotate(axis.normalize(), angle * Math.min(1, dt * 7.5), B.Space.WORLD);
+          }
+        }
+      }
+
+      // 2. Smooth slithering exit animations for escaping snakes
+      for (const s of [...movingSnakes]) {
+        s.exitProgress += dt / s.exitDuration;
+        if (s.exitProgress >= 1) {
+          movingSnakes.delete(s);
+          s.meshes.forEach(m => hl.removeMesh(m));
+          s.root.setEnabled(false);
+        } else {
+          const p = s.exitProgress;
+          const ease = 0.42 * p * p + 0.58 * (p * p * (3 - 2 * p));
+          s.prog = ease * s.exitDist;
+          s.slitherPhase += dt * 19.0;
+          s.slitherAmp = 0.022 * Math.sin(Math.min(1, p * 1.25) * Math.PI * 0.85);
+          s.exitScale = p > 0.72 ? Math.max(0.02, 1 - (p - 0.72) / 0.28) : 1;
+          s.tongueRoot.scaling.z = 0.85;
+          updateSnakeMesh(s);
+        }
+      }
+
+      // 3. Living idle animations (gentle breathing + periodic tongue flick)
+      if (!paused) {
+        for (let i = 0; i < snakes.length; i++) {
+          const s = snakes[i];
+          if (s.removed || movingSnakes.has(s) || hintingSnakes.has(s)) continue;
+
+          const breath = Math.sin(globalTime * 2.4 + s.id * 1.1) * 0.0022;
+          s.cranium.position.y = (s.baseRadFn(s.M - 1) * 0.08) + breath;
+
+          s.tongueTimer -= dt;
+          if (s.tongueTimer <= 0) {
+            const flickElapsed = -s.tongueTimer;
+            if (flickElapsed < 0.32) {
+              const ext = Math.sin((flickElapsed / 0.32) * Math.PI);
+              s.tongueRoot.scaling.z = 0.01 + ext * 1.15;
+              s.tongueRoot.rotation.x = Math.sin(flickElapsed * 42) * 0.22;
+            } else {
+              s.tongueRoot.scaling.z = 0.01;
+              s.tongueTimer = 3.2 + ((s.id * 1.73 + globalTime) % 4.8);
+            }
+          }
+        }
+      }
+
+      // 3b. Dedicated Hint Animation (eager wiggle, buoyant lift, forward peek & excited tongue)
+      if (!paused) {
+        for (const s of [...hintingSnakes]) {
+          if (s.removed || movingSnakes.has(s)) {
+            hintingSnakes.delete(s);
+            continue;
+          }
+          s.hintT += dt;
+          const dur = 2.25;
+          if (s.hintT >= dur) {
+            s.hintT = 0;
+            s.prog = 0;
+            s.slitherAmp = 0;
+            s.hintLift = 0;
+            s.exitScale = 1;
+            s.tongueRoot.scaling.z = 0.01;
+            updateSnakeMesh(s);
+            hintingSnakes.delete(s);
+          } else {
+            const p = s.hintT / dur;
+            const env = Math.sin(p * Math.PI);
+            const peekCycles = Math.abs(Math.sin(p * Math.PI * 3));
+            const maxPeek = Math.min(0.14, s.distToRim * 0.45);
+            s.prog = peekCycles * maxPeek * env;
+            s.slitherPhase += dt * 18.0;
+            s.slitherAmp = 0.026 * env;
+            s.hintLift = 0.026 * env * (0.55 + 0.45 * peekCycles);
+            s.exitScale = 1 + 0.14 * env * peekCycles;
+            s.tongueRoot.scaling.z = 0.55 + 0.75 * Math.abs(Math.sin(s.hintT * 20));
+            s.tongueRoot.rotation.x = Math.sin(s.hintT * 36) * 0.22;
+            updateSnakeMesh(s);
+          }
+        }
+      }
+
+      // 4. Smooth springy recoil animation for blocked snakes
+      if (!paused) {
+        for (const s of [...recoilingSnakes]) {
+          if (s.removed || movingSnakes.has(s)) {
+            recoilingSnakes.delete(s);
+            continue;
+          }
+          s.recoilT += dt;
+          const dur = 0.36;
+          if (s.recoilT >= dur) {
+            s.recoilT = 0;
+            s.prog = 0;
+            s.slitherAmp = 0;
+            updateSnakeMesh(s);
+            recoilingSnakes.delete(s);
+          } else {
+            const p = s.recoilT / dur;
+            const damp = Math.exp(-p * 3.8);
+            s.prog = Math.max(0, Math.sin(p * Math.PI * 2.2) * 0.048 * damp);
+            s.slitherPhase += dt * 26.0;
+            s.slitherAmp = 0.014 * (1 - p);
+            updateSnakeMesh(s);
+          }
+        }
+      }
+
+      // 5. Update 3D-projected interactive guide beacon for Level 1
+      Guide.updateVisuals(dt);
+
+      scene.render();
+    });
+  }
+
+  /* =========================================================
+     RESPONSIVE LIFECYCLE & INITIALIZATION
+     ========================================================= */
+  window.addEventListener('resize', () => {
+    engine.resize();
+    if (onStartScreen) cam.radius = getIdealRadius() * 1.05;
+  });
+
+  window.addEventListener('orientationchange', () => {
+    setTimeout(() => {
+      engine.resize();
+      cam.radius = getIdealRadius() * (onStartScreen ? 1.05 : 1);
+    }, 220);
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) persistActiveRun();
+  });
+  window.addEventListener('beforeunload', () => persistActiveRun());
+
+  function initGame() {
+    if (initGame._done) return;
+    initGame._done = true;
+
+    const savedRun = Save.data.activeRun;
+    const savedNext = Save.data.maxUnlocked || 1;
+
+    if (Save.data.totalScore > 0) {
+      $('startTotalScore').textContent = `Total Score: ${Save.data.totalScore.toLocaleString()}`;
+      $('startScoreBadge').classList.add('visible');
+    }
+
+    if (savedRun && savedRun.level >= 1 && savedRun.level <= TOTAL_LEVELS) {
+      $('startPlayLabel').textContent = `Resume · Level ${savedRun.level}`;
+      $('startRestartLabel').textContent = `Restart Level ${savedRun.level}`;
+      $('btnStartRestart').style.display = 'inline-flex';
+      loadLevel(savedRun.level, true, savedRun);
+    } else {
+      $('startPlayLabel').textContent = savedNext > 1 ? `Play · Level ${savedNext}` : 'Play';
+      loadLevel(savedNext, true, null);
+    }
+
+    startLoop();
+  }
+
+  if (document.readyState === 'complete') {
+    initGame();
+  } else {
+    window.addEventListener('load', initGame);
+  }
+})();
+</script>
+</body>
+</html>
